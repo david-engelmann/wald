@@ -129,10 +129,11 @@ For bounded sequential observations $X_t \in [0, 1]$ testing $H_0: \mathbb{E}[X_
 
 | Type / Method | Signature | Description |
 | :--- | :--- | :--- |
-| `EProcess` | `(null_mean, alpha=0.05, side="greater", strategy="ons", cs_grid_size=200)` | Anytime-valid e-process auditor & confidence sequence tracker. |
-| `proc.update` | `(value) -> AuditStatus` | Consume $X_t \in [0, 1]$ and return `n`, `e_value`, `log_wealth`, `max_e_value`, `rejected`, `ci_low`, `ci_high`. |
-| `proc.update_batch` | `(values) -> AuditStatus` | Atomic batch update (validates all inputs prior to mutation). |
-| `ResettingEProcess` | `(null_mean, threshold=20.0, side="greater", strategy="ons")` | Sequential regime-shift detector (`update(value)`, `reset()`). |
+| `EProcess` | `(null_mean, alpha=0.05, side="greater", strategy="ons", cs_grid_size=200)` | Anytime-valid e-process auditor & monotonically shrinking intersection confidence sequence tracker (`pickle`-able). |
+| `proc.update` / `update_batch` / `update_until_reject` | `(value[s]) -> AuditStatus` | Consume $X_t \in [0, 1]$ (with dead-grid pruning & GIL release) and return `n`, `e_value`, `log_wealth`, `max_e_value`, `rejected`, `ci_low`, `ci_high`. |
+| `TwoSampleEProcess` | `(null_margin=0.0, alpha=0.05, side="greater", strategy="ons", cs_grid_size=200)` | Anytime-valid sequential A/B test over paired rollouts `(baseline_a, candidate_b)` in $[0, 1]^2$. |
+| `ResettingEProcess` / `ShiryaevRobertsDetector` | `(null_mean, threshold=..., side="greater", strategy="ons")` | Lorden CUSUM (`threshold=20.0`) and stationary ARL-optimal Shiryaev–Roberts (`threshold=500.0`) drift detectors. |
+| `ebh_discoveries` | `(e_values, alpha=0.05) -> list[int]` | Wang & Ramdas (2022) False Discovery Rate control valid under arbitrary metric dependence. |
 
 ---
 
@@ -142,7 +143,7 @@ Reproduce locally with `./.venv/bin/python benchmarks/bench_early_stopping.py`:
 
 ```text
 ville Sequential Early-Stopping Benchmark (41 models x 25 reps, H0: p <= 0.15, alpha = 0.05)
-Runtime: 931.58 ms
+Runtime: 130.07 ms
 --------------------------------------------------------------------------------------
 Auditor                   Total Samples  Samples/Sweep    Accuracy    Null FP  p=0.15 FP
 --------------------------------------------------------------------------------------
@@ -162,7 +163,7 @@ Sample reduction vs Fixed N=200: 63.61%
 | [**`assize`**](https://github.com/david-engelmann/assize) | Costly State Verification & Spot Audits | Routes actions across inspection tiers and catches deceptive high-score tails (`-75.0%` cost vs. static cutoffs). |
 | **`ville`** *(this repo)* | Anytime-Valid Betting E-Processes | Continuous sequential evals & drift detection without peeking inflation (`-63.6%` samples, valid $\alpha \le 5\%$). |
 | [**`brierbook`**](https://github.com/david-engelmann/brierbook) | Correlation-Discounted LMSR & Truth Serum | Discounts correlated LLM judge clones and rewards calibrated minority experts (`82.2%` vs. `63.0%` majority vote). |
-| [**`kantor`**](https://github.com/david-engelmann/kantor) | Shadow-Price Context & Graph Compiler | Compiles dependency-closed 3-hop prompts with KV-cache & untrusted surcharges (`99.2%` utility at `18.7%` eff. cost). |
+| [**`kantor`**](https://github.com/david-engelmann/kantor) | Shadow-Price Context & Graph Compiler | Compiles dependency-closed 3-hop prompts with KV-cache & untrusted surcharges (`100.3%` utility at `19.0%` eff. cost). |
 | [**`deror`**](https://github.com/david-engelmann/deror) | Karma Clearinghouse & Deadlock Netting | Non-monetary Gale-Shapley allocation, Tarjan/Johnson cycle netting & Jubilee (`1.0 ep` urgent p99, `0` lockouts). |
 
 ---

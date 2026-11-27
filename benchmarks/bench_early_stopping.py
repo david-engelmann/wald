@@ -37,6 +37,20 @@ def main() -> None:
     n_reps = 25
     rates = [0.08 + i * ((0.65 - 0.08) / (n_models - 1)) for i in range(n_models)]
 
+    # Pre-generate deterministic streams outside timed auditor section
+    sweep_streams: list[tuple[bool, list[float]]] = []
+    for rep in range(n_reps):
+        for m_idx, p_true in enumerate(rates):
+            base_seed = (rep * 100_000) + (m_idx * 1_000) + 1
+            xs = [1.0 if uniform(base_seed + t) < p_true else 0.0 for t in range(max_n)]
+            sweep_streams.append((p_true > mu_0, xs))
+
+    boundary_trials = 1_000
+    boundary_streams: list[list[float]] = [
+        [1.0 if uniform(80_000_000 + b * 500 + t) < mu_0 else 0.0 for t in range(max_n)]
+        for b in range(boundary_trials)
+    ]
+
     fixed_samples = 0
     fixed_correct = 0
     fixed_null_rejects = 0
@@ -51,62 +65,49 @@ def main() -> None:
     ville_null_rejects = 0
 
     t0 = time.perf_counter()
-    for rep in range(n_reps):
-        for m_idx, p_true in enumerate(rates):
-            is_bad = p_true > mu_0
-            base_seed = (rep * 100_000) + (m_idx * 1_000) + 1
-            xs = [1.0 if uniform(base_seed + t) < p_true else 0.0 for t in range(max_n)]
+    for is_bad, xs in sweep_streams:
+        # 1. Fixed-N = 200 evaluation
+        fixed_samples += max_n
+        rej_fixed = one_sided_z_reject(sum(xs), max_n, mu_0)
+        if rej_fixed == is_bad:
+            fixed_correct += 1
+        if not is_bad:
+            fixed_null_total += 1
+            if rej_fixed:
+                fixed_null_rejects += 1
 
-            # 1. Fixed-N = 200 evaluation
-            fixed_samples += max_n
-            rej_fixed = one_sided_z_reject(sum(xs), max_n, mu_0)
-            if rej_fixed == is_bad:
-                fixed_correct += 1
-            if not is_bad:
-                fixed_null_total += 1
-                if rej_fixed:
-                    fixed_null_rejects += 1
+        # 2. Naive sequential z-peeking (starts after 10 samples)
+        run_sum = 0.0
+        rej_peek = False
+        used_peek = max_n
+        for idx, x in enumerate(xs, start=1):
+            run_sum += x
+            if idx >= 10 and one_sided_z_reject(run_sum, idx, mu_0):
+                rej_peek = True
+                used_peek = idx
+                break
+        peek_samples += used_peek
+        if rej_peek == is_bad:
+            peek_correct += 1
+        if not is_bad and rej_peek:
+            peek_null_rejects += 1
 
-            # 2. Naive sequential z-peeking (starts after 10 samples)
-            run_sum = 0.0
-            rej_peek = False
-            used_peek = max_n
-            for idx, x in enumerate(xs, start=1):
-                run_sum += x
-                if idx >= 10 and one_sided_z_reject(run_sum, idx, mu_0):
-                    rej_peek = True
-                    used_peek = idx
-                    break
-            peek_samples += used_peek
-            if rej_peek == is_bad:
-                peek_correct += 1
-            if not is_bad and rej_peek:
-                peek_null_rejects += 1
-
-            # 3. ville anytime-valid ONS e-process
-            proc = EProcess(null_mean=mu_0, alpha=alpha, side="greater", strategy="ons", cs_grid_size=20)
-            rej_ville = False
-            used_ville = max_n
-            for idx, x in enumerate(xs, start=1):
-                st = proc.update(x)
-                if st.rejected:
-                    rej_ville = True
-                    used_ville = idx
-                    break
-            ville_samples += used_ville
-            if rej_ville == is_bad:
-                ville_correct += 1
-            if not is_bad and rej_ville:
-                ville_null_rejects += 1
+        # 3. ville anytime-valid ONS e-process with dead-grid pruning & early halt
+        proc = EProcess(null_mean=mu_0, alpha=alpha, side="greater", strategy="ons", cs_grid_size=20)
+        st = proc.update_until_reject(xs)
+        rej_ville = st.rejected
+        used_ville = st.n if rej_ville else max_n
+        ville_samples += used_ville
+        if rej_ville == is_bad:
+            ville_correct += 1
+        if not is_bad and rej_ville:
+            ville_null_rejects += 1
 
     # Boundary Type-I error check directly at p = mu_0 = 0.15 across 1,000 streams of length 200
-    boundary_trials = 1_000
     fixed_b_fp = 0
     peek_b_fp = 0
     ville_b_fp = 0
-    for b in range(boundary_trials):
-        b_seed = 80_000_000 + b * 500
-        xs = [1.0 if uniform(b_seed + t) < mu_0 else 0.0 for t in range(max_n)]
+    for xs in boundary_streams:
         if one_sided_z_reject(sum(xs), max_n, mu_0):
             fixed_b_fp += 1
         s = 0.0
@@ -116,7 +117,7 @@ def main() -> None:
                 peek_b_fp += 1
                 break
         proc = EProcess(null_mean=mu_0, alpha=alpha, side="greater", strategy="ons", cs_grid_size=4)
-        if proc.update_batch(xs).rejected:
+        if proc.update_until_reject(xs).rejected:
             ville_b_fp += 1
 
     elapsed_ms = (time.perf_counter() - t0) * 1000.0

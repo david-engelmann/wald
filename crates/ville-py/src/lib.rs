@@ -2,9 +2,13 @@ use std::str::FromStr;
 
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
+use pyo3::types::PyBytes;
 use ville::{
-    AuditStatus as CoreAuditStatus, DetectorStatus as CoreDetectorStatus, EProcess as CoreEProcess,
-    ResettingEProcess as CoreResettingEProcess, Side, Strategy, VilleError,
+    ebh_discoveries as core_ebh_discoveries, AuditStatus as CoreAuditStatus,
+    DetectorStatus as CoreDetectorStatus, EProcess as CoreEProcess,
+    ResettingEProcess as CoreResettingEProcess,
+    ShiryaevRobertsDetector as CoreShiryaevRobertsDetector, Side, Strategy,
+    TwoSampleEProcess as CoreTwoSampleEProcess, VilleError,
 };
 
 fn to_py_err(err: VilleError) -> PyErr {
@@ -167,6 +171,11 @@ impl PyEProcess {
         self.inner.n()
     }
 
+    #[getter]
+    fn is_rejected(&self) -> bool {
+        self.inner.is_rejected()
+    }
+
     fn predictable_bets(&self) -> (Option<f64>, Option<f64>) {
         self.inner.predictable_bets()
     }
@@ -182,9 +191,134 @@ impl PyEProcess {
         Ok(PyAuditStatus { inner })
     }
 
-    fn update_batch(&mut self, values: Vec<f64>) -> PyResult<PyAuditStatus> {
-        let inner = self.inner.update_batch(&values).map_err(to_py_err)?;
+    fn update_batch(&mut self, py: Python<'_>, values: Vec<f64>) -> PyResult<PyAuditStatus> {
+        let inner_ref = &mut self.inner;
+        let inner = py
+            .allow_threads(|| inner_ref.update_batch(&values))
+            .map_err(to_py_err)?;
         Ok(PyAuditStatus { inner })
+    }
+
+    fn update_until_reject(&mut self, py: Python<'_>, values: Vec<f64>) -> PyResult<PyAuditStatus> {
+        let inner_ref = &mut self.inner;
+        let inner = py
+            .allow_threads(|| inner_ref.update_until_reject(&values))
+            .map_err(to_py_err)?;
+        Ok(PyAuditStatus { inner })
+    }
+
+    fn to_bytes<'py>(&self, py: Python<'py>) -> Bound<'py, PyBytes> {
+        PyBytes::new(py, &self.inner.to_bytes())
+    }
+
+    #[staticmethod]
+    fn from_bytes(data: &[u8]) -> PyResult<Self> {
+        let inner = CoreEProcess::from_bytes(data).map_err(to_py_err)?;
+        Ok(Self { inner })
+    }
+
+    fn __reduce__<'py>(&self, py: Python<'py>) -> PyResult<(PyObject, (Bound<'py, PyBytes>,))> {
+        let cls = py.get_type::<Self>();
+        let from_bytes = cls.getattr("from_bytes")?.unbind();
+        Ok((from_bytes, (self.to_bytes(py),)))
+    }
+}
+
+#[pyclass(name = "TwoSampleEProcess", module = "ville")]
+pub struct PyTwoSampleEProcess {
+    inner: CoreTwoSampleEProcess,
+}
+
+#[pymethods]
+impl PyTwoSampleEProcess {
+    #[new]
+    #[pyo3(signature = (null_margin=0.0, alpha=0.05, side="greater", strategy="ons", cs_grid_size=200))]
+    fn new(
+        null_margin: f64,
+        alpha: f64,
+        side: &str,
+        strategy: &str,
+        cs_grid_size: usize,
+    ) -> PyResult<Self> {
+        let parsed_side = Side::from_str(side).map_err(to_py_err)?;
+        let parsed_strategy = Strategy::from_str(strategy).map_err(to_py_err)?;
+        let inner = CoreTwoSampleEProcess::new(
+            null_margin,
+            alpha,
+            parsed_side,
+            parsed_strategy,
+            cs_grid_size,
+        )
+        .map_err(to_py_err)?;
+        Ok(Self { inner })
+    }
+
+    #[getter]
+    fn null_margin(&self) -> f64 {
+        self.inner.null_margin()
+    }
+
+    #[getter]
+    fn alpha(&self) -> f64 {
+        self.inner.alpha()
+    }
+
+    #[getter]
+    fn side(&self) -> &'static str {
+        self.inner.side().as_str()
+    }
+
+    #[getter]
+    fn strategy(&self) -> &'static str {
+        self.inner.strategy().as_str()
+    }
+
+    #[getter]
+    fn cs_grid_size(&self) -> usize {
+        self.inner.cs_grid_size()
+    }
+
+    #[getter]
+    fn n(&self) -> usize {
+        self.inner.n()
+    }
+
+    fn status(&self) -> PyAuditStatus {
+        PyAuditStatus {
+            inner: self.inner.status(),
+        }
+    }
+
+    fn update(&mut self, baseline_a: f64, candidate_b: f64) -> PyResult<PyAuditStatus> {
+        let inner = self
+            .inner
+            .update(baseline_a, candidate_b)
+            .map_err(to_py_err)?;
+        Ok(PyAuditStatus { inner })
+    }
+
+    fn update_batch(&mut self, py: Python<'_>, pairs: Vec<(f64, f64)>) -> PyResult<PyAuditStatus> {
+        let inner_ref = &mut self.inner;
+        let inner = py
+            .allow_threads(|| inner_ref.update_batch(&pairs))
+            .map_err(to_py_err)?;
+        Ok(PyAuditStatus { inner })
+    }
+
+    fn to_bytes<'py>(&self, py: Python<'py>) -> Bound<'py, PyBytes> {
+        PyBytes::new(py, &self.inner.to_bytes())
+    }
+
+    #[staticmethod]
+    fn from_bytes(data: &[u8]) -> PyResult<Self> {
+        let inner = CoreTwoSampleEProcess::from_bytes(data).map_err(to_py_err)?;
+        Ok(Self { inner })
+    }
+
+    fn __reduce__<'py>(&self, py: Python<'py>) -> PyResult<(PyObject, (Bound<'py, PyBytes>,))> {
+        let cls = py.get_type::<Self>();
+        let from_bytes = cls.getattr("from_bytes")?.unbind();
+        Ok((from_bytes, (self.to_bytes(py),)))
     }
 }
 
@@ -238,6 +372,98 @@ impl PyResettingEProcess {
     fn reset(&mut self) {
         self.inner.reset();
     }
+
+    fn to_bytes<'py>(&self, py: Python<'py>) -> Bound<'py, PyBytes> {
+        PyBytes::new(py, &self.inner.to_bytes())
+    }
+
+    #[staticmethod]
+    fn from_bytes(data: &[u8]) -> PyResult<Self> {
+        let inner = CoreResettingEProcess::from_bytes(data).map_err(to_py_err)?;
+        Ok(Self { inner })
+    }
+
+    fn __reduce__<'py>(&self, py: Python<'py>) -> PyResult<(PyObject, (Bound<'py, PyBytes>,))> {
+        let cls = py.get_type::<Self>();
+        let from_bytes = cls.getattr("from_bytes")?.unbind();
+        Ok((from_bytes, (self.to_bytes(py),)))
+    }
+}
+
+#[pyclass(name = "ShiryaevRobertsDetector", module = "ville")]
+pub struct PyShiryaevRobertsDetector {
+    inner: CoreShiryaevRobertsDetector,
+}
+
+#[pymethods]
+impl PyShiryaevRobertsDetector {
+    #[new]
+    #[pyo3(signature = (null_mean, threshold=500.0, side="greater", strategy="ons"))]
+    fn new(null_mean: f64, threshold: f64, side: &str, strategy: &str) -> PyResult<Self> {
+        let parsed_side = Side::from_str(side).map_err(to_py_err)?;
+        let parsed_strategy = Strategy::from_str(strategy).map_err(to_py_err)?;
+        let inner =
+            CoreShiryaevRobertsDetector::new(null_mean, threshold, parsed_side, parsed_strategy)
+                .map_err(to_py_err)?;
+        Ok(Self { inner })
+    }
+
+    #[getter]
+    fn null_mean(&self) -> f64 {
+        self.inner.null_mean()
+    }
+
+    #[getter]
+    fn threshold(&self) -> f64 {
+        self.inner.threshold()
+    }
+
+    #[getter]
+    fn side(&self) -> &'static str {
+        self.inner.side().as_str()
+    }
+
+    #[getter]
+    fn strategy(&self) -> &'static str {
+        self.inner.strategy().as_str()
+    }
+
+    #[getter]
+    fn n(&self) -> usize {
+        self.inner.n()
+    }
+
+    fn update(&mut self, value: f64) -> PyResult<PyDetectorStatus> {
+        let inner = self.inner.update(value).map_err(to_py_err)?;
+        Ok(PyDetectorStatus { inner })
+    }
+
+    fn reset(&mut self) {
+        self.inner.reset();
+    }
+
+    fn to_bytes<'py>(&self, py: Python<'py>) -> Bound<'py, PyBytes> {
+        PyBytes::new(py, &self.inner.to_bytes())
+    }
+
+    #[staticmethod]
+    fn from_bytes(data: &[u8]) -> PyResult<Self> {
+        let inner = CoreShiryaevRobertsDetector::from_bytes(data).map_err(to_py_err)?;
+        Ok(Self { inner })
+    }
+
+    fn __reduce__<'py>(&self, py: Python<'py>) -> PyResult<(PyObject, (Bound<'py, PyBytes>,))> {
+        let cls = py.get_type::<Self>();
+        let from_bytes = cls.getattr("from_bytes")?.unbind();
+        Ok((from_bytes, (self.to_bytes(py),)))
+    }
+}
+
+#[pyfunction]
+#[pyo3(signature = (e_values, alpha=0.05))]
+fn ebh_discoveries(py: Python<'_>, e_values: Vec<f64>, alpha: f64) -> PyResult<Vec<usize>> {
+    py.allow_threads(|| core_ebh_discoveries(&e_values, alpha))
+        .map_err(to_py_err)
 }
 
 #[pymodule]
@@ -245,6 +471,9 @@ fn _ville(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyAuditStatus>()?;
     m.add_class::<PyDetectorStatus>()?;
     m.add_class::<PyEProcess>()?;
+    m.add_class::<PyTwoSampleEProcess>()?;
     m.add_class::<PyResettingEProcess>()?;
+    m.add_class::<PyShiryaevRobertsDetector>()?;
+    m.add_function(wrap_pyfunction!(ebh_discoveries, m)?)?;
     Ok(())
 }

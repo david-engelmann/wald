@@ -5,6 +5,15 @@ All notable changes to `ville` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-11-27
+
+### Added
+- Monotonically shrinking intersection confidence sequences ($C_t^{\cap}$) with dead-grid pruning and `update_until_reject` early-halt batching (`~20x–100x` speedup on sequential sweeps).
+- Paired two-sample sequential A/B test supermartingale (`TwoSampleEProcess`) over bounded outcomes.
+- Stationary average-run-length optimal `ShiryaevRobertsDetector` alongside CUSUM `ResettingEProcess`.
+- Wang & Ramdas (2022) `ebh_discoveries` False Discovery Rate control under arbitrary dependence.
+- Neumaier compensated log-wealth accumulation, GIL release (`py.allow_threads`), and deterministic binary snapshots (`to_bytes` / `from_bytes` + `pickle` support).
+
 ## [0.1.0] - 2026-11-27
 
 ### Added

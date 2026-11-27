@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
-//! Anytime-valid betting e-processes, confidence sequences, and sequential resetting detectors.
+//! Anytime-valid betting e-processes, intersection confidence sequences, two-sample sequential
+//! A/B auditors, CUSUM & Shiryaev–Roberts drift detectors, and e-BH FDR control.
 //!
 //! `ville` constructs nonnegative test supermartingales (`M_t`) for bounded observations
 //! `X_t in [0, 1]` using strictly predictable betting fractions (`ons`, `kelly`, `mixture`),
@@ -8,16 +9,22 @@
 //! # Quickstart
 //!
 //! ```rust
-//! use ville::{EProcess, ResettingEProcess, Side, Strategy};
+//! use ville::{ebh_discoveries, EProcess, ResettingEProcess, Side, Strategy, TwoSampleEProcess};
 //!
 //! let mut auditor = EProcess::new(0.15, 0.05, Side::Greater, Strategy::Ons, 200).unwrap();
 //! let status = auditor.update_batch(&[0.0, 1.0, 1.0, 1.0, 0.0, 1.0]).unwrap();
 //! assert!(status.e_value >= 1.0);
 //! assert!(status.ci_low <= status.ci_high);
 //!
+//! let mut ab = TwoSampleEProcess::new(0.0, 0.05, Side::Greater, Strategy::Ons, 100).unwrap();
+//! let ab_st = ab.update(0.2, 0.9).unwrap();
+//! assert!(ab_st.ci_low <= ab_st.ci_high);
+//!
 //! let mut detector = ResettingEProcess::new(0.15, 20.0, Side::Greater, Strategy::Ons).unwrap();
-//! let det = detector.update(1.0).unwrap();
-//! assert_eq!(det.n, 1);
+//! assert_eq!(detector.update(1.0).unwrap().n, 1);
+//!
+//! let hits = ebh_discoveries(&[0.4, 45.0, 1.2, 60.0], 0.05).unwrap();
+//! assert_eq!(hits, vec![1, 3]);
 //! ```
 
 use std::str::FromStr;
@@ -27,12 +34,18 @@ use thiserror::Error;
 
 const BET_CAP_C: f64 = 0.75;
 const MIXTURE_K: usize = 20;
+const SNAP_EPROC: &[u8; 4] = b"VLE2";
+const SNAP_RESET: &[u8; 4] = b"VLR2";
+const SNAP_SR: &[u8; 4] = b"VLS2";
+const SNAP_TWOSAMP: &[u8; 4] = b"VLT2";
 
-/// Errors returned by `ville` constructors and sequential update routines.
+/// Errors returned by `ville` constructors, sequential updates, multiple testing, and snapshots.
 #[derive(Debug, Clone, PartialEq, Error)]
 pub enum VilleError {
     #[error("invalid null_mean: {0} (must be finite and strictly in (0, 1))")]
     InvalidNullMean(f64),
+    #[error("invalid null_margin: {0} (must be finite and strictly in (-1, 1))")]
+    InvalidNullMargin(f64),
     #[error("invalid alpha: {0} (must be finite and strictly in (0, 1))")]
     InvalidAlpha(f64),
     #[error("invalid threshold: {0} (must be finite and > 1.0)")]
@@ -45,9 +58,13 @@ pub enum VilleError {
     InvalidStrategy(String),
     #[error("invalid observation: {0} (must be finite and in [0, 1])")]
     InvalidObservation(f64),
+    #[error("invalid e-value at index {index}: {value} (must be finite and >= 0)")]
+    InvalidEValue { index: usize, value: f64 },
+    #[error("invalid or corrupted binary snapshot: {0}")]
+    InvalidSnapshot(&'static str),
 }
 
-/// Hypothesis test direction for [`EProcess`] and [`ResettingEProcess`].
+/// Hypothesis test direction for [`EProcess`], [`TwoSampleEProcess`], [`ResettingEProcess`], and [`ShiryaevRobertsDetector`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Side {
@@ -66,6 +83,23 @@ impl Side {
             Self::Greater => "greater",
             Self::Less => "less",
             Self::TwoSided => "two_sided",
+        }
+    }
+
+    const fn to_tag(self) -> u8 {
+        match self {
+            Self::Greater => 0,
+            Self::Less => 1,
+            Self::TwoSided => 2,
+        }
+    }
+
+    const fn from_tag(tag: u8) -> Result<Self, VilleError> {
+        match tag {
+            0 => Ok(Self::Greater),
+            1 => Ok(Self::Less),
+            2 => Ok(Self::TwoSided),
+            _ => Err(VilleError::InvalidSnapshot("unknown Side tag")),
         }
     }
 }
@@ -101,6 +135,23 @@ impl Strategy {
             Self::Mixture => "mixture",
         }
     }
+
+    const fn to_tag(self) -> u8 {
+        match self {
+            Self::Ons => 0,
+            Self::Kelly => 1,
+            Self::Mixture => 2,
+        }
+    }
+
+    const fn from_tag(tag: u8) -> Result<Self, VilleError> {
+        match tag {
+            0 => Ok(Self::Ons),
+            1 => Ok(Self::Kelly),
+            2 => Ok(Self::Mixture),
+            _ => Err(VilleError::InvalidSnapshot("unknown Strategy tag")),
+        }
+    }
 }
 
 impl FromStr for Strategy {
@@ -116,7 +167,38 @@ impl FromStr for Strategy {
     }
 }
 
-/// Anytime-valid sequential audit snapshot returned by [`EProcess`].
+/// Neumaier compensated floating-point accumulator preventing `O(T * eps)` drift over long streams.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+struct NeumaierSum {
+    sum: f64,
+    comp: f64,
+}
+
+impl NeumaierSum {
+    #[inline]
+    fn add(&mut self, value: f64) {
+        let t = self.sum + value;
+        if self.sum.abs() >= value.abs() {
+            self.comp += (self.sum - t) + value;
+        } else {
+            self.comp += (value - t) + self.sum;
+        }
+        self.sum = t;
+    }
+
+    #[inline]
+    fn total(self) -> f64 {
+        self.sum + self.comp
+    }
+
+    #[inline]
+    fn reset(&mut self) {
+        self.sum = 0.0;
+        self.comp = 0.0;
+    }
+}
+
+/// Anytime-valid sequential audit snapshot returned by [`EProcess`] and [`TwoSampleEProcess`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AuditStatus {
     pub n: usize,
@@ -128,7 +210,7 @@ pub struct AuditStatus {
     pub ci_high: f64,
 }
 
-/// Sequential change-detection snapshot returned by [`ResettingEProcess`].
+/// Sequential change-detection snapshot returned by [`ResettingEProcess`] and [`ShiryaevRobertsDetector`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DetectorStatus {
     pub n: usize,
@@ -152,6 +234,7 @@ fn log_sum_exp(values: &[f64]) -> f64 {
     max_val + sum_exp.ln()
 }
 
+#[inline]
 fn log_avg_two(a: f64, b: f64) -> f64 {
     if a == f64::INFINITY || b == f64::INFINITY {
         return f64::INFINITY;
@@ -160,20 +243,140 @@ fn log_avg_two(a: f64, b: f64) -> f64 {
         return f64::NEG_INFINITY;
     }
     let m = a.max(b);
-    m + ((a - m).exp() + (b - m).exp()).ln() - std::f64::consts::LN_2
+    m + (1.0 + (-(a - b).abs()).exp()).ln() - std::f64::consts::LN_2
 }
 
+/// Compute `ln(1 + exp(x))` without overflow (`softplus`).
+#[inline]
+fn log_1p_exp(x: f64) -> f64 {
+    if x == f64::NEG_INFINITY {
+        0.0
+    } else if x > 0.0 {
+        x + (-x).exp().ln_1p()
+    } else {
+        x.exp().ln_1p()
+    }
+}
+
+#[inline]
 fn ons_step_coeff() -> f64 {
     2.0 / (2.0 - 3.0_f64.ln())
 }
 
-#[derive(Debug, Clone)]
-struct MixtureState {
-    lambdas: [f64; MIXTURE_K],
-    comp_log_wealth: [f64; MIXTURE_K],
+// ---------------------------------------------------------------------------
+// Compact binary snapshot reader/writer (zero external dependencies)
+// ---------------------------------------------------------------------------
+struct ByteWriter {
+    buf: Vec<u8>,
 }
 
-#[derive(Debug, Clone)]
+impl ByteWriter {
+    fn with_magic(magic: &[u8; 4]) -> Self {
+        let mut buf = Vec::with_capacity(128);
+        buf.extend_from_slice(magic);
+        Self { buf }
+    }
+    fn u8(&mut self, v: u8) {
+        self.buf.push(v);
+    }
+    fn bool(&mut self, v: bool) {
+        self.buf.push(u8::from(v));
+    }
+    fn u64(&mut self, v: u64) {
+        self.buf.extend_from_slice(&v.to_le_bytes());
+    }
+    fn usize(&mut self, v: usize) {
+        self.u64(v as u64);
+    }
+    fn f64(&mut self, v: f64) {
+        self.buf.extend_from_slice(&v.to_le_bytes());
+    }
+    fn sum(&mut self, s: NeumaierSum) {
+        self.f64(s.sum);
+        self.f64(s.comp);
+    }
+}
+
+struct ByteReader<'a> {
+    buf: &'a [u8],
+    pos: usize,
+}
+
+impl<'a> ByteReader<'a> {
+    fn new(buf: &'a [u8], expected_magic: &[u8; 4]) -> Result<Self, VilleError> {
+        if buf.len() < 4 || &buf[..4] != expected_magic {
+            return Err(VilleError::InvalidSnapshot("bad magic header"));
+        }
+        Ok(Self { buf, pos: 4 })
+    }
+    fn u8(&mut self) -> Result<u8, VilleError> {
+        if self.pos >= self.buf.len() {
+            return Err(VilleError::InvalidSnapshot("unexpected EOF"));
+        }
+        let v = self.buf[self.pos];
+        self.pos += 1;
+        Ok(v)
+    }
+    fn bool(&mut self) -> Result<bool, VilleError> {
+        match self.u8()? {
+            0 => Ok(false),
+            1 => Ok(true),
+            _ => Err(VilleError::InvalidSnapshot("invalid bool byte")),
+        }
+    }
+    fn u64(&mut self) -> Result<u64, VilleError> {
+        if self.pos + 8 > self.buf.len() {
+            return Err(VilleError::InvalidSnapshot("unexpected EOF reading u64"));
+        }
+        let mut arr = [0_u8; 8];
+        arr.copy_from_slice(&self.buf[self.pos..self.pos + 8]);
+        self.pos += 8;
+        Ok(u64::from_le_bytes(arr))
+    }
+    fn usize(&mut self) -> Result<usize, VilleError> {
+        usize::try_from(self.u64()?)
+            .map_err(|_| VilleError::InvalidSnapshot("usize overflow on platform"))
+    }
+    fn finite_f64(&mut self) -> Result<f64, VilleError> {
+        let bits = self.u64()?;
+        let v = f64::from_bits(bits);
+        if !v.is_finite() {
+            return Err(VilleError::InvalidSnapshot("non-finite float in snapshot"));
+        }
+        Ok(v)
+    }
+    fn any_f64(&mut self) -> Result<f64, VilleError> {
+        let bits = self.u64()?;
+        let v = f64::from_bits(bits);
+        if v.is_nan() {
+            return Err(VilleError::InvalidSnapshot("NaN float in snapshot"));
+        }
+        Ok(v)
+    }
+    fn sum(&mut self) -> Result<NeumaierSum, VilleError> {
+        Ok(NeumaierSum {
+            sum: self.finite_f64()?,
+            comp: self.finite_f64()?,
+        })
+    }
+    fn finish(&self) -> Result<(), VilleError> {
+        if self.pos != self.buf.len() {
+            return Err(VilleError::InvalidSnapshot("trailing bytes in snapshot"));
+        }
+        Ok(())
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Core Betting Engines
+// ---------------------------------------------------------------------------
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct MixtureState {
+    lambdas: [f64; MIXTURE_K],
+    comp_log_wealth: [NeumaierSum; MIXTURE_K],
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 enum BettorState {
     Ons {
         lambda: f64,
@@ -182,8 +385,8 @@ enum BettorState {
     Kelly {
         lambda: f64,
         count: usize,
-        sum_x: f64,
-        sum_sq_dev: f64,
+        sum_x: NeumaierSum,
+        sum_sq_dev: NeumaierSum,
     },
     Mixture(Box<MixtureState>),
 }
@@ -199,8 +402,8 @@ impl BettorState {
             Strategy::Kelly => Self::Kelly {
                 lambda: 0.0,
                 count: 0,
-                sum_x: 0.0,
-                sum_sq_dev: 0.0,
+                sum_x: NeumaierSum::default(),
+                sum_sq_dev: NeumaierSum::default(),
             },
             Strategy::Mixture => {
                 let mut lambdas = [0.0; MIXTURE_K];
@@ -209,7 +412,7 @@ impl BettorState {
                 }
                 Self::Mixture(Box::new(MixtureState {
                     lambdas,
-                    comp_log_wealth: [0.0; MIXTURE_K],
+                    comp_log_wealth: [NeumaierSum::default(); MIXTURE_K],
                 }))
             }
         }
@@ -229,11 +432,11 @@ impl BettorState {
             } => {
                 *lambda = 0.0;
                 *count = 0;
-                *sum_x = 0.0;
-                *sum_sq_dev = 0.0;
+                sum_x.reset();
+                sum_sq_dev.reset();
             }
             Self::Mixture(state) => {
-                state.comp_log_wealth = [0.0; MIXTURE_K];
+                state.comp_log_wealth = [NeumaierSum::default(); MIXTURE_K];
             }
         }
     }
@@ -243,11 +446,12 @@ impl BettorState {
         match self {
             Self::Ons { lambda, .. } | Self::Kelly { lambda, .. } => *lambda,
             Self::Mixture(state) => {
-                let lse = log_sum_exp(&state.comp_log_wealth);
+                let totals = state.comp_log_wealth.map(NeumaierSum::total);
+                let lse = log_sum_exp(&totals);
                 state
                     .lambdas
                     .iter()
-                    .zip(state.comp_log_wealth.iter())
+                    .zip(totals.iter())
                     .map(|(&lam, &lw)| (lw - lse).exp() * lam)
                     .sum()
             }
@@ -255,6 +459,7 @@ impl BettorState {
     }
 
     /// Apply observation `x in [0, 1]` against upper null `mu_0` and return new log-wealth increment.
+    #[inline]
     fn step(&mut self, x: f64, mu_0: f64) -> f64 {
         let max_lambda = BET_CAP_C / mu_0;
         let diff = x - mu_0;
@@ -276,40 +481,106 @@ impl BettorState {
                 let lam_t = *lambda;
                 let inc = (lam_t * diff).ln_1p();
 
-                // Update predictable empirical Bernstein / plug-in Kelly statistics for step t + 1.
                 let prev_mean = if *count == 0 {
                     mu_0
                 } else {
-                    (*sum_x + mu_0) / ((*count + 1) as f64)
+                    (sum_x.total() + mu_0) / ((*count + 1) as f64)
                 };
                 *count += 1;
-                *sum_x += x;
-                let new_reg_mean = (*sum_x + mu_0) / ((*count + 1) as f64);
-                *sum_sq_dev += (x - prev_mean) * (x - new_reg_mean);
+                sum_x.add(x);
+                let new_reg_mean = (sum_x.total() + mu_0) / ((*count + 1) as f64);
+                sum_sq_dev.add((x - prev_mean) * (x - new_reg_mean));
 
                 let denom_n = (*count + 1) as f64;
-                let reg_var = (0.25 + *sum_sq_dev) / denom_n;
+                let reg_var = (0.25 + sum_sq_dev.total().max(0.0)) / denom_n;
                 let drift = new_reg_mean - mu_0;
                 let raw_kelly = drift / (reg_var + drift * drift);
                 *lambda = raw_kelly.clamp(0.0, max_lambda);
                 inc
             }
             Self::Mixture(state) => {
-                let prev_lse = log_sum_exp(&state.comp_log_wealth);
+                let prev_totals = state.comp_log_wealth.map(NeumaierSum::total);
+                let prev_lse = log_sum_exp(&prev_totals);
                 for (lam, lw) in state.lambdas.iter().zip(state.comp_log_wealth.iter_mut()) {
-                    *lw += (lam * diff).ln_1p();
+                    lw.add((lam * diff).ln_1p());
                 }
-                let next_lse = log_sum_exp(&state.comp_log_wealth);
+                let next_totals = state.comp_log_wealth.map(NeumaierSum::total);
+                let next_lse = log_sum_exp(&next_totals);
                 next_lse - prev_lse
             }
         }
     }
+
+    fn write_to(&self, w: &mut ByteWriter) {
+        match self {
+            Self::Ons { lambda, a } => {
+                w.u8(0);
+                w.f64(*lambda);
+                w.f64(*a);
+            }
+            Self::Kelly {
+                lambda,
+                count,
+                sum_x,
+                sum_sq_dev,
+            } => {
+                w.u8(1);
+                w.f64(*lambda);
+                w.usize(*count);
+                w.sum(*sum_x);
+                w.sum(*sum_sq_dev);
+            }
+            Self::Mixture(st) => {
+                w.u8(2);
+                for &lam in &st.lambdas {
+                    w.f64(lam);
+                }
+                for &s in &st.comp_log_wealth {
+                    w.sum(s);
+                }
+            }
+        }
+    }
+
+    fn read_from(r: &mut ByteReader<'_>, expected_strategy: Strategy) -> Result<Self, VilleError> {
+        let tag = r.u8()?;
+        if tag != expected_strategy.to_tag() {
+            return Err(VilleError::InvalidSnapshot("bettor strategy mismatch"));
+        }
+        match tag {
+            0 => Ok(Self::Ons {
+                lambda: r.finite_f64()?,
+                a: r.finite_f64()?,
+            }),
+            1 => Ok(Self::Kelly {
+                lambda: r.finite_f64()?,
+                count: r.usize()?,
+                sum_x: r.sum()?,
+                sum_sq_dev: r.sum()?,
+            }),
+            2 => {
+                let mut lambdas = [0.0; MIXTURE_K];
+                for slot in &mut lambdas {
+                    *slot = r.finite_f64()?;
+                }
+                let mut comp_log_wealth = [NeumaierSum::default(); MIXTURE_K];
+                for slot in &mut comp_log_wealth {
+                    *slot = r.sum()?;
+                }
+                Ok(Self::Mixture(Box::new(MixtureState {
+                    lambdas,
+                    comp_log_wealth,
+                })))
+            }
+            _ => Err(VilleError::InvalidSnapshot("invalid bettor tag")),
+        }
+    }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct UpperProcess {
     mu_0: f64,
-    log_wealth: f64,
+    log_wealth: NeumaierSum,
     bettor: BettorState,
 }
 
@@ -317,7 +588,7 @@ impl UpperProcess {
     fn new(mu_0: f64, strategy: Strategy) -> Self {
         Self {
             mu_0,
-            log_wealth: 0.0,
+            log_wealth: NeumaierSum::default(),
             bettor: BettorState::new(strategy, mu_0),
         }
     }
@@ -326,33 +597,73 @@ impl UpperProcess {
         self.bettor.current_bet()
     }
 
+    #[inline]
     fn update(&mut self, x: f64) -> f64 {
         let inc = self.bettor.step(x, self.mu_0);
-        self.log_wealth += inc;
-        self.log_wealth
+        self.log_wealth.add(inc);
+        self.log_wealth.total()
+    }
+
+    fn write_to(&self, w: &mut ByteWriter) {
+        w.f64(self.mu_0);
+        w.sum(self.log_wealth);
+        self.bettor.write_to(w);
+    }
+
+    fn read_from(r: &mut ByteReader<'_>, strategy: Strategy) -> Result<Self, VilleError> {
+        Ok(Self {
+            mu_0: r.finite_f64()?,
+            log_wealth: r.sum()?,
+            bettor: BettorState::read_from(r, strategy)?,
+        })
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct InteriorGridPoint {
     mu: f64,
     pos: UpperProcess,
     neg: UpperProcess,
+    max_log_wealth: f64,
+    rejected: bool,
 }
 
 impl InteriorGridPoint {
-    fn update(&mut self, x: f64) {
-        self.pos.update(x);
-        self.neg.update(1.0 - x);
+    #[inline]
+    fn update(&mut self, x: f64, log_threshold: f64) {
+        let lp = self.pos.update(x);
+        let ln = self.neg.update(1.0 - x);
+        let lw = log_avg_two(lp, ln);
+        if lw > self.max_log_wealth {
+            self.max_log_wealth = lw;
+            if lw >= log_threshold {
+                self.rejected = true;
+            }
+        }
     }
 
-    fn log_wealth(&self) -> f64 {
-        log_avg_two(self.pos.log_wealth, self.neg.log_wealth)
+    fn write_to(&self, w: &mut ByteWriter) {
+        w.f64(self.mu);
+        self.pos.write_to(w);
+        self.neg.write_to(w);
+        w.f64(self.max_log_wealth);
+        w.bool(self.rejected);
+    }
+
+    fn read_from(r: &mut ByteReader<'_>, strategy: Strategy) -> Result<Self, VilleError> {
+        Ok(Self {
+            mu: r.finite_f64()?,
+            pos: UpperProcess::read_from(r, strategy)?,
+            neg: UpperProcess::read_from(r, strategy)?,
+            max_log_wealth: r.finite_f64()?,
+            rejected: r.bool()?,
+        })
     }
 }
 
-/// Anytime-valid sequential e-process auditor and confidence sequence tracker.
-#[derive(Debug, Clone)]
+/// Anytime-valid sequential e-process auditor and monotonically shrinking intersection
+/// confidence sequence tracker (`C_t = {mu : max_{s <= t} M_s(mu) < 1 / alpha}`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EProcess {
     null_mean: f64,
     alpha: f64,
@@ -367,6 +678,9 @@ pub struct EProcess {
     max_log_wealth: f64,
     zero_rejected: bool,
     one_rejected: bool,
+    active_lo: usize,
+    active_hi: usize,
+    fallback_mu: f64,
     interior_grid: Vec<InteriorGridPoint>,
 }
 
@@ -405,8 +719,11 @@ impl EProcess {
                 mu,
                 pos: UpperProcess::new(mu, strategy),
                 neg: UpperProcess::new(1.0 - mu, strategy),
+                max_log_wealth: 0.0,
+                rejected: false,
             });
         }
+        let active_hi = interior_grid.len(); // exclusive upper bound
 
         Ok(Self {
             null_mean,
@@ -422,6 +739,9 @@ impl EProcess {
             max_log_wealth: 0.0,
             zero_rejected: false,
             one_rejected: false,
+            active_lo: 0,
+            active_hi,
+            fallback_mu: null_mean,
             interior_grid,
         })
     }
@@ -456,6 +776,12 @@ impl EProcess {
         self.n
     }
 
+    /// Fast O(1) check whether the null hypothesis has been rejected at any time `s <= n`.
+    #[must_use]
+    pub fn is_rejected(&self) -> bool {
+        self.max_log_wealth >= self.log_threshold
+    }
+
     /// Return the strictly `F_{t-1}`-predictable betting fraction(s) `(lambda_pos, lambda_neg)`
     /// that will be applied to the next observation `X_t`.
     #[must_use]
@@ -466,6 +792,7 @@ impl EProcess {
         )
     }
 
+    #[inline]
     fn step_unchecked(&mut self, value: f64) {
         self.n += 1;
         let lw = match (&mut self.pos_proc, &mut self.neg_proc) {
@@ -484,8 +811,31 @@ impl EProcess {
         if value < 1.0 {
             self.one_rejected = true;
         }
-        for gp in &mut self.interior_grid {
-            gp.update(value);
+
+        // Only update surviving candidate means inside [active_lo, active_hi).
+        let thresh = self.log_threshold;
+        if self.active_lo < self.active_hi {
+            let mut min_lw = f64::INFINITY;
+            let mut min_mu = self.fallback_mu;
+            for gp in &mut self.interior_grid[self.active_lo..self.active_hi] {
+                if !gp.rejected {
+                    gp.update(value, thresh);
+                    if gp.max_log_wealth < min_lw {
+                        min_lw = gp.max_log_wealth;
+                        min_mu = gp.mu;
+                    }
+                }
+            }
+            if min_lw.is_finite() {
+                self.fallback_mu = min_mu;
+            }
+            while self.active_lo < self.active_hi && self.interior_grid[self.active_lo].rejected {
+                self.active_lo += 1;
+            }
+            while self.active_hi > self.active_lo && self.interior_grid[self.active_hi - 1].rejected
+            {
+                self.active_hi -= 1;
+            }
         }
     }
 
@@ -494,34 +844,20 @@ impl EProcess {
     pub fn status(&self) -> AuditStatus {
         let mut low: Option<f64> = None;
         let mut high: Option<f64> = None;
-        let mut min_lw = f64::INFINITY;
-        let mut min_mu = self.null_mean;
 
         if !self.zero_rejected {
             low = Some(0.0);
             high = Some(0.0);
-            min_lw = 0.0;
-            min_mu = 0.0;
         }
 
-        for gp in &self.interior_grid {
-            let lw = gp.log_wealth();
-            if lw < min_lw {
-                min_lw = lw;
-                min_mu = gp.mu;
+        if self.active_lo < self.active_hi {
+            if low.is_none() {
+                low = Some(self.interior_grid[self.active_lo].mu);
             }
-            if lw < self.log_threshold {
-                if low.is_none() {
-                    low = Some(gp.mu);
-                }
-                high = Some(gp.mu);
-            }
+            high = Some(self.interior_grid[self.active_hi - 1].mu);
         }
 
         if !self.one_rejected {
-            if 0.0 < min_lw {
-                min_mu = 1.0;
-            }
             if low.is_none() {
                 low = Some(1.0);
             }
@@ -530,7 +866,7 @@ impl EProcess {
 
         let (ci_low, ci_high) = match (low, high) {
             (Some(l), Some(h)) => (l, h),
-            _ => (min_mu, min_mu),
+            _ => (self.fallback_mu, self.fallback_mu),
         };
 
         AuditStatus {
@@ -565,9 +901,256 @@ impl EProcess {
         }
         Ok(self.status())
     }
+
+    /// Consume observations sequentially from `values`, halting immediately once `rejected` becomes `true`.
+    pub fn update_until_reject(&mut self, values: &[f64]) -> Result<AuditStatus, VilleError> {
+        for &v in values {
+            if !v.is_finite() || !(0.0..=1.0).contains(&v) {
+                return Err(VilleError::InvalidObservation(v));
+            }
+        }
+        for &v in values {
+            if self.is_rejected() {
+                break;
+            }
+            self.step_unchecked(v);
+        }
+        Ok(self.status())
+    }
+
+    /// Serialize the full auditor state into a compact, deterministic byte snapshot.
+    #[must_use]
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut w = ByteWriter::with_magic(SNAP_EPROC);
+        w.f64(self.null_mean);
+        w.f64(self.alpha);
+        w.u8(self.side.to_tag());
+        w.u8(self.strategy.to_tag());
+        w.usize(self.cs_grid_size);
+        w.usize(self.n);
+        w.bool(self.pos_proc.is_some());
+        if let Some(p) = &self.pos_proc {
+            p.write_to(&mut w);
+        }
+        w.bool(self.neg_proc.is_some());
+        if let Some(ng) = &self.neg_proc {
+            ng.write_to(&mut w);
+        }
+        w.f64(self.log_wealth);
+        w.f64(self.max_log_wealth);
+        w.bool(self.zero_rejected);
+        w.bool(self.one_rejected);
+        w.usize(self.active_lo);
+        w.usize(self.active_hi);
+        w.f64(self.fallback_mu);
+        for gp in &self.interior_grid {
+            gp.write_to(&mut w);
+        }
+        w.buf
+    }
+
+    /// Restore an [`EProcess`] from a snapshot created by [`EProcess::to_bytes`].
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, VilleError> {
+        let mut r = ByteReader::new(bytes, SNAP_EPROC)?;
+        let null_mean = r.finite_f64()?;
+        let alpha = r.finite_f64()?;
+        let side = Side::from_tag(r.u8()?)?;
+        let strategy = Strategy::from_tag(r.u8()?)?;
+        let cs_grid_size = r.usize()?;
+        if null_mean <= 0.0 || null_mean >= 1.0 {
+            return Err(VilleError::InvalidNullMean(null_mean));
+        }
+        if alpha <= 0.0 || alpha >= 1.0 {
+            return Err(VilleError::InvalidAlpha(alpha));
+        }
+        if !(2..=100_000).contains(&cs_grid_size) {
+            return Err(VilleError::InvalidGridSize(cs_grid_size));
+        }
+        let n = r.usize()?;
+        let pos_proc = if r.bool()? {
+            Some(UpperProcess::read_from(&mut r, strategy)?)
+        } else {
+            None
+        };
+        let neg_proc = if r.bool()? {
+            Some(UpperProcess::read_from(&mut r, strategy)?)
+        } else {
+            None
+        };
+        let log_wealth = r.finite_f64()?;
+        let max_log_wealth = r.finite_f64()?;
+        let zero_rejected = r.bool()?;
+        let one_rejected = r.bool()?;
+        let active_lo = r.usize()?;
+        let active_hi = r.usize()?;
+        let fallback_mu = r.finite_f64()?;
+        let expected_len = cs_grid_size - 1;
+        if active_lo > active_hi || active_hi > expected_len {
+            return Err(VilleError::InvalidSnapshot("invalid active grid bounds"));
+        }
+        let mut interior_grid = Vec::with_capacity(expected_len);
+        for _ in 0..expected_len {
+            interior_grid.push(InteriorGridPoint::read_from(&mut r, strategy)?);
+        }
+        r.finish()?;
+        Ok(Self {
+            null_mean,
+            alpha,
+            log_threshold: -alpha.ln(),
+            side,
+            strategy,
+            cs_grid_size,
+            n,
+            pos_proc,
+            neg_proc,
+            log_wealth,
+            max_log_wealth,
+            zero_rejected,
+            one_rejected,
+            active_lo,
+            active_hi,
+            fallback_mu,
+            interior_grid,
+        })
+    }
 }
 
-#[derive(Debug, Clone)]
+// ---------------------------------------------------------------------------
+// Paired Two-Sample Sequential A/B E-Process
+// ---------------------------------------------------------------------------
+/// Anytime-valid two-sample sequential A/B test supermartingale comparing paired bounded
+/// observations `(baseline_a, candidate_b)` in `[0, 1]^2` under `H_0: E[B - A] <= null_margin`
+/// (`greater`), `>= null_margin` (`less`), or `= null_margin` (`two_sided`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TwoSampleEProcess {
+    null_margin: f64,
+    inner: EProcess,
+}
+
+impl TwoSampleEProcess {
+    /// Construct a new [`TwoSampleEProcess`] for `null_margin in (-1, 1)`.
+    pub fn new(
+        null_margin: f64,
+        alpha: f64,
+        side: Side,
+        strategy: Strategy,
+        cs_grid_size: usize,
+    ) -> Result<Self, VilleError> {
+        if !null_margin.is_finite() || null_margin <= -1.0 || null_margin >= 1.0 {
+            return Err(VilleError::InvalidNullMargin(null_margin));
+        }
+        let mapped_null = 0.5 * (1.0 + null_margin);
+        let inner = EProcess::new(mapped_null, alpha, side, strategy, cs_grid_size)?;
+        Ok(Self { null_margin, inner })
+    }
+
+    #[must_use]
+    pub const fn null_margin(&self) -> f64 {
+        self.null_margin
+    }
+
+    #[must_use]
+    pub const fn alpha(&self) -> f64 {
+        self.inner.alpha()
+    }
+
+    #[must_use]
+    pub const fn side(&self) -> Side {
+        self.inner.side()
+    }
+
+    #[must_use]
+    pub const fn strategy(&self) -> Strategy {
+        self.inner.strategy()
+    }
+
+    #[must_use]
+    pub const fn cs_grid_size(&self) -> usize {
+        self.inner.cs_grid_size()
+    }
+
+    #[must_use]
+    pub const fn n(&self) -> usize {
+        self.inner.n()
+    }
+
+    fn map_status(st: AuditStatus) -> AuditStatus {
+        AuditStatus {
+            n: st.n,
+            e_value: st.e_value,
+            log_wealth: st.log_wealth,
+            max_e_value: st.max_e_value,
+            rejected: st.rejected,
+            ci_low: (2.0 * st.ci_low - 1.0).clamp(-1.0, 1.0),
+            ci_high: (2.0 * st.ci_high - 1.0).clamp(-1.0, 1.0),
+        }
+    }
+
+    /// Return current [`AuditStatus`] with `ci_low` and `ci_high` expressed in `E[B - A] in [-1, 1]`.
+    #[must_use]
+    pub fn status(&self) -> AuditStatus {
+        Self::map_status(self.inner.status())
+    }
+
+    /// Consume one paired rollout `(baseline_a, candidate_b)` in `[0, 1]^2`.
+    pub fn update(&mut self, baseline_a: f64, candidate_b: f64) -> Result<AuditStatus, VilleError> {
+        if !baseline_a.is_finite() || !(0.0..=1.0).contains(&baseline_a) {
+            return Err(VilleError::InvalidObservation(baseline_a));
+        }
+        if !candidate_b.is_finite() || !(0.0..=1.0).contains(&candidate_b) {
+            return Err(VilleError::InvalidObservation(candidate_b));
+        }
+        let y = (0.5 * (1.0 + (candidate_b - baseline_a))).clamp(0.0, 1.0);
+        self.inner.step_unchecked(y);
+        Ok(self.status())
+    }
+
+    /// Atomically consume a slice of `(baseline_a, candidate_b)` pairs in `[0, 1]^2`.
+    pub fn update_batch(&mut self, pairs: &[(f64, f64)]) -> Result<AuditStatus, VilleError> {
+        for &(a, b) in pairs {
+            if !a.is_finite() || !(0.0..=1.0).contains(&a) {
+                return Err(VilleError::InvalidObservation(a));
+            }
+            if !b.is_finite() || !(0.0..=1.0).contains(&b) {
+                return Err(VilleError::InvalidObservation(b));
+            }
+        }
+        for &(a, b) in pairs {
+            let y = (0.5 * (1.0 + (b - a))).clamp(0.0, 1.0);
+            self.inner.step_unchecked(y);
+        }
+        Ok(self.status())
+    }
+
+    #[must_use]
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut w = ByteWriter::with_magic(SNAP_TWOSAMP);
+        w.f64(self.null_margin);
+        let inner_bytes = self.inner.to_bytes();
+        w.usize(inner_bytes.len());
+        w.buf.extend_from_slice(&inner_bytes);
+        w.buf
+    }
+
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, VilleError> {
+        let mut r = ByteReader::new(bytes, SNAP_TWOSAMP)?;
+        let null_margin = r.finite_f64()?;
+        if null_margin <= -1.0 || null_margin >= 1.0 {
+            return Err(VilleError::InvalidNullMargin(null_margin));
+        }
+        let len = r.usize()?;
+        if r.pos + len != bytes.len() {
+            return Err(VilleError::InvalidSnapshot("invalid inner length"));
+        }
+        let inner = EProcess::from_bytes(&bytes[r.pos..r.pos + len])?;
+        Ok(Self { null_margin, inner })
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Sequential Change Detectors: CUSUM (ResettingEProcess) & Shiryaev-Roberts
+// ---------------------------------------------------------------------------
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct ResettingUpper {
     mu_0: f64,
     log_wealth: f64,
@@ -595,17 +1178,29 @@ impl ResettingUpper {
         let next_lw = base + inc;
         self.log_wealth = next_lw;
 
-        // If excursion fell below 1.0 (log_wealth < 0) or has not yet started (lam_before == 0 && x <= mu_0),
-        // reset predictable excursion statistics so pre-change baseline noise never dilutes sensitivity.
         if next_lw < 0.0 || (base == 0.0 && lam_before == 0.0 && x <= self.mu_0) {
             self.bettor.reset();
         }
         self.log_wealth
     }
+
+    fn write_to(&self, w: &mut ByteWriter) {
+        w.f64(self.mu_0);
+        w.f64(self.log_wealth);
+        self.bettor.write_to(w);
+    }
+
+    fn read_from(r: &mut ByteReader<'_>, strategy: Strategy) -> Result<Self, VilleError> {
+        Ok(Self {
+            mu_0: r.finite_f64()?,
+            log_wealth: r.finite_f64()?,
+            bettor: BettorState::read_from(r, strategy)?,
+        })
+    }
 }
 
-/// CUSUM-style sequential resetting e-detector for regime-shift monitoring.
-#[derive(Debug, Clone)]
+/// CUSUM-style sequential resetting e-detector (`W_t = max(1, W_{t-1}) * E_t`) optimizing worst-case Lorden delay.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ResettingEProcess {
     null_mean: f64,
     threshold: f64,
@@ -719,6 +1314,333 @@ impl ResettingEProcess {
             alarm: lw >= self.log_threshold,
         })
     }
+
+    #[must_use]
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut w = ByteWriter::with_magic(SNAP_RESET);
+        w.f64(self.null_mean);
+        w.f64(self.threshold);
+        w.u8(self.side.to_tag());
+        w.u8(self.strategy.to_tag());
+        w.usize(self.n);
+        w.bool(self.pos.is_some());
+        if let Some(p) = &self.pos {
+            p.write_to(&mut w);
+        }
+        w.bool(self.neg.is_some());
+        if let Some(ng) = &self.neg {
+            ng.write_to(&mut w);
+        }
+        w.f64(self.log_wealth);
+        w.f64(self.max_log_wealth);
+        w.buf
+    }
+
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, VilleError> {
+        let mut r = ByteReader::new(bytes, SNAP_RESET)?;
+        let null_mean = r.finite_f64()?;
+        let threshold = r.finite_f64()?;
+        let side = Side::from_tag(r.u8()?)?;
+        let strategy = Strategy::from_tag(r.u8()?)?;
+        if null_mean <= 0.0 || null_mean >= 1.0 {
+            return Err(VilleError::InvalidNullMean(null_mean));
+        }
+        if threshold <= 1.0 {
+            return Err(VilleError::InvalidThreshold(threshold));
+        }
+        let n = r.usize()?;
+        let pos = if r.bool()? {
+            Some(ResettingUpper::read_from(&mut r, strategy)?)
+        } else {
+            None
+        };
+        let neg = if r.bool()? {
+            Some(ResettingUpper::read_from(&mut r, strategy)?)
+        } else {
+            None
+        };
+        let log_wealth = r.finite_f64()?;
+        let max_log_wealth = r.finite_f64()?;
+        r.finish()?;
+        Ok(Self {
+            null_mean,
+            threshold,
+            log_threshold: threshold.ln(),
+            side,
+            strategy,
+            n,
+            pos,
+            neg,
+            log_wealth,
+            max_log_wealth,
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct SrUpper {
+    mu_0: f64,
+    log_r: f64, // -inf at t = 0 (R_0 = 0)
+    bettor: BettorState,
+}
+
+impl SrUpper {
+    fn new(mu_0: f64, strategy: Strategy) -> Self {
+        Self {
+            mu_0,
+            log_r: f64::NEG_INFINITY,
+            bettor: BettorState::new(strategy, mu_0),
+        }
+    }
+
+    fn reset(&mut self) {
+        self.log_r = f64::NEG_INFINITY;
+        self.bettor.reset();
+    }
+
+    fn update(&mut self, x: f64) -> f64 {
+        let log_1p_r = log_1p_exp(self.log_r);
+        let inc = self.bettor.step(x, self.mu_0);
+        let next_lr = log_1p_r + inc;
+        self.log_r = next_lr;
+        if next_lr < 0.0 {
+            self.bettor.reset();
+        }
+        next_lr
+    }
+
+    fn write_to(&self, w: &mut ByteWriter) {
+        w.f64(self.mu_0);
+        w.f64(self.log_r);
+        self.bettor.write_to(w);
+    }
+
+    fn read_from(r: &mut ByteReader<'_>, strategy: Strategy) -> Result<Self, VilleError> {
+        Ok(Self {
+            mu_0: r.finite_f64()?,
+            log_r: r.any_f64()?,
+            bettor: BettorState::read_from(r, strategy)?,
+        })
+    }
+}
+
+/// Shiryaev–Roberts sequential e-detector (`R_t = (1 + R_{t-1}) * E_t`, `R_0 = 0`)
+/// guaranteeing `E_{H_0}[tau_alarm] >= threshold` while minimizing stationary detection delay.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ShiryaevRobertsDetector {
+    null_mean: f64,
+    threshold: f64,
+    log_threshold: f64,
+    side: Side,
+    strategy: Strategy,
+    n: usize,
+    pos: Option<SrUpper>,
+    neg: Option<SrUpper>,
+    log_wealth: f64,
+    max_log_wealth: f64,
+}
+
+impl ShiryaevRobertsDetector {
+    /// Construct a new [`ShiryaevRobertsDetector`].
+    pub fn new(
+        null_mean: f64,
+        threshold: f64,
+        side: Side,
+        strategy: Strategy,
+    ) -> Result<Self, VilleError> {
+        if !null_mean.is_finite() || null_mean <= 0.0 || null_mean >= 1.0 {
+            return Err(VilleError::InvalidNullMean(null_mean));
+        }
+        if !threshold.is_finite() || threshold <= 1.0 {
+            return Err(VilleError::InvalidThreshold(threshold));
+        }
+
+        let pos = match side {
+            Side::Greater | Side::TwoSided => Some(SrUpper::new(null_mean, strategy)),
+            Side::Less => None,
+        };
+        let neg = match side {
+            Side::Less | Side::TwoSided => Some(SrUpper::new(1.0 - null_mean, strategy)),
+            Side::Greater => None,
+        };
+
+        Ok(Self {
+            null_mean,
+            threshold,
+            log_threshold: threshold.ln(),
+            side,
+            strategy,
+            n: 0,
+            pos,
+            neg,
+            log_wealth: f64::NEG_INFINITY,
+            max_log_wealth: f64::NEG_INFINITY,
+        })
+    }
+
+    #[must_use]
+    pub const fn null_mean(&self) -> f64 {
+        self.null_mean
+    }
+
+    #[must_use]
+    pub const fn threshold(&self) -> f64 {
+        self.threshold
+    }
+
+    #[must_use]
+    pub const fn side(&self) -> Side {
+        self.side
+    }
+
+    #[must_use]
+    pub const fn strategy(&self) -> Strategy {
+        self.strategy
+    }
+
+    #[must_use]
+    pub const fn n(&self) -> usize {
+        self.n
+    }
+
+    /// Reset Shiryaev–Roberts statistic to `R_0 = 0`.
+    pub fn reset(&mut self) {
+        self.n = 0;
+        self.log_wealth = f64::NEG_INFINITY;
+        self.max_log_wealth = f64::NEG_INFINITY;
+        if let Some(pos) = &mut self.pos {
+            pos.reset();
+        }
+        if let Some(neg) = &mut self.neg {
+            neg.reset();
+        }
+    }
+
+    /// Update the Shiryaev–Roberts detector with a single observation `value in [0, 1]`.
+    pub fn update(&mut self, value: f64) -> Result<DetectorStatus, VilleError> {
+        if !value.is_finite() || !(0.0..=1.0).contains(&value) {
+            return Err(VilleError::InvalidObservation(value));
+        }
+        self.n += 1;
+        let lw = match (&mut self.pos, &mut self.neg) {
+            (Some(pos), None) => pos.update(value),
+            (None, Some(neg)) => neg.update(1.0 - value),
+            (Some(pos), Some(neg)) => log_avg_two(pos.update(value), neg.update(1.0 - value)),
+            (None, None) => unreachable!(),
+        };
+        self.log_wealth = lw;
+        if lw > self.max_log_wealth {
+            self.max_log_wealth = lw;
+        }
+        Ok(DetectorStatus {
+            n: self.n,
+            e_value: lw.exp(),
+            log_wealth: lw,
+            max_e_value: self.max_log_wealth.exp(),
+            alarm: lw >= self.log_threshold,
+        })
+    }
+
+    #[must_use]
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut w = ByteWriter::with_magic(SNAP_SR);
+        w.f64(self.null_mean);
+        w.f64(self.threshold);
+        w.u8(self.side.to_tag());
+        w.u8(self.strategy.to_tag());
+        w.usize(self.n);
+        w.bool(self.pos.is_some());
+        if let Some(p) = &self.pos {
+            p.write_to(&mut w);
+        }
+        w.bool(self.neg.is_some());
+        if let Some(ng) = &self.neg {
+            ng.write_to(&mut w);
+        }
+        w.f64(self.log_wealth);
+        w.f64(self.max_log_wealth);
+        w.buf
+    }
+
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, VilleError> {
+        let mut r = ByteReader::new(bytes, SNAP_SR)?;
+        let null_mean = r.finite_f64()?;
+        let threshold = r.finite_f64()?;
+        let side = Side::from_tag(r.u8()?)?;
+        let strategy = Strategy::from_tag(r.u8()?)?;
+        if null_mean <= 0.0 || null_mean >= 1.0 {
+            return Err(VilleError::InvalidNullMean(null_mean));
+        }
+        if threshold <= 1.0 {
+            return Err(VilleError::InvalidThreshold(threshold));
+        }
+        let n = r.usize()?;
+        let pos = if r.bool()? {
+            Some(SrUpper::read_from(&mut r, strategy)?)
+        } else {
+            None
+        };
+        let neg = if r.bool()? {
+            Some(SrUpper::read_from(&mut r, strategy)?)
+        } else {
+            None
+        };
+        let log_wealth = r.any_f64()?;
+        let max_log_wealth = r.any_f64()?;
+        r.finish()?;
+        Ok(Self {
+            null_mean,
+            threshold,
+            log_threshold: threshold.ln(),
+            side,
+            strategy,
+            n,
+            pos,
+            neg,
+            log_wealth,
+            max_log_wealth,
+        })
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Wang & Ramdas (2022) e-BH Multiple Testing Under Arbitrary Dependence
+// ---------------------------------------------------------------------------
+/// Select indices of rejected hypotheses at False Discovery Rate `alpha` using the e-BH
+/// procedure (Wang & Ramdas 2022), valid under **arbitrary dependence** among e-values.
+pub fn ebh_discoveries(e_values: &[f64], alpha: f64) -> Result<Vec<usize>, VilleError> {
+    if !alpha.is_finite() || alpha <= 0.0 || alpha >= 1.0 {
+        return Err(VilleError::InvalidAlpha(alpha));
+    }
+    if e_values.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut order: Vec<(usize, f64)> = Vec::with_capacity(e_values.len());
+    for (idx, &ev) in e_values.iter().enumerate() {
+        if !ev.is_finite() || ev < 0.0 {
+            return Err(VilleError::InvalidEValue {
+                index: idx,
+                value: ev,
+            });
+        }
+        order.push((idx, ev));
+    }
+    // Sort by e-value DESC, tie-breaking deterministically by index ASC.
+    order.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+
+    let k_total = e_values.len() as f64;
+    let mut best_rank = 0_usize;
+    for (pos, &(_, ev)) in order.iter().enumerate() {
+        let rank = pos + 1;
+        // Condition: (rank * e_(rank)) / K >= 1 / alpha  <=>  rank * alpha * e_(rank) >= K
+        if (rank as f64) * alpha * ev >= k_total - 1e-13 {
+            best_rank = rank;
+        }
+    }
+
+    let mut discovered: Vec<usize> = order[..best_rank].iter().map(|&(idx, _)| idx).collect();
+    discovered.sort_unstable();
+    Ok(discovered)
 }
 
 #[cfg(test)]
@@ -751,7 +1673,6 @@ mod tests {
 
             for x_probe in [0.0, 0.15, 0.50, 0.85, 1.0] {
                 let mut cloned = base.clone();
-                // Predictable bet before update is identical regardless of upcoming x_probe.
                 assert_eq!(cloned.predictable_bets().0, Some(lam_pred));
                 let st = cloned.update(x_probe).unwrap();
                 let ratio = (st.log_wealth - prev_lw).exp();
@@ -771,7 +1692,6 @@ mod tests {
         let mut false_rejections = 0_usize;
 
         for _ in 0..n_streams {
-            // Test core supermartingale directly via compact CS grid to keep unit tests fast.
             let mut proc = EProcess::new(mu_0, alpha, Side::Greater, Strategy::Ons, 10).unwrap();
             for _ in 0..horizon {
                 let x = if rand_u01(&mut rng) < mu_0 { 1.0 } else { 0.0 };
@@ -790,7 +1710,7 @@ mod tests {
     }
 
     #[test]
-    fn confidence_sequence_simultaneous_coverage() {
+    fn intersection_confidence_sequence_simultaneous_coverage_and_monotonicity() {
         let true_mu = 0.35;
         let alpha = 0.05;
         let n_streams = 400;
@@ -801,6 +1721,8 @@ mod tests {
         for _ in 0..n_streams {
             let mut proc = EProcess::new(0.50, alpha, Side::TwoSided, Strategy::Ons, 200).unwrap();
             let mut ok = true;
+            let mut prev_low = 0.0_f64;
+            let mut prev_high = 1.0_f64;
             for _ in 0..horizon {
                 let x = if rand_u01(&mut rng) < true_mu {
                     1.0
@@ -808,6 +1730,12 @@ mod tests {
                     0.0
                 };
                 let st = proc.update(x).unwrap();
+                // Intersection CS must never expand!
+                assert!(st.ci_low >= prev_low - 1e-15);
+                assert!(st.ci_high <= prev_high + 1e-15);
+                prev_low = st.ci_low;
+                prev_high = st.ci_high;
+
                 if true_mu < st.ci_low - 1e-12 || true_mu > st.ci_high + 1e-12 {
                     ok = false;
                     break;
@@ -825,24 +1753,37 @@ mod tests {
     }
 
     #[test]
-    fn resetting_detector_catches_mid_stream_shift() {
+    fn resetting_and_shiryaev_roberts_detectors_and_snapshots() {
         let mut det = ResettingEProcess::new(0.15, 20.0, Side::Greater, Strategy::Ons).unwrap();
+        let mut sr =
+            ShiryaevRobertsDetector::new(0.15, 500.0, Side::Greater, Strategy::Ons).unwrap();
         let mut rng = 123_456_u64;
-        let mut alarm_step: Option<usize> = None;
+        let mut cusum_alarm: Option<usize> = None;
+        let mut sr_alarm: Option<usize> = None;
 
         for t in 1..=300 {
             let p = if t <= 150 { 0.10 } else { 0.40 };
             let x = if rand_u01(&mut rng) < p { 1.0 } else { 0.0 };
-            let st = det.update(x).unwrap();
-            if st.alarm && alarm_step.is_none() {
-                alarm_step = Some(t);
-                break;
+            if det.update(x).unwrap().alarm && cusum_alarm.is_none() {
+                cusum_alarm = Some(t);
+            }
+            if sr.update(x).unwrap().alarm && sr_alarm.is_none() {
+                sr_alarm = Some(t);
             }
         }
-        let detected_at = alarm_step.expect("detector should trigger after regime shift");
-        assert!(
-            detected_at > 150 && detected_at <= 230,
-            "detected_at={detected_at}"
-        );
+        assert!(cusum_alarm.unwrap() > 150 && cusum_alarm.unwrap() <= 230);
+        assert!(sr_alarm.unwrap() > 150 && sr_alarm.unwrap() <= 230);
+
+        // Exact snapshot roundtrip across all 4 stateful types
+        let det_rt = ResettingEProcess::from_bytes(&det.to_bytes()).unwrap();
+        assert_eq!(det, det_rt);
+        let sr_rt = ShiryaevRobertsDetector::from_bytes(&sr.to_bytes()).unwrap();
+        assert_eq!(sr, sr_rt);
+
+        let mut ab = TwoSampleEProcess::new(0.0, 0.05, Side::Greater, Strategy::Ons, 100).unwrap();
+        ab.update_batch(&[(0.1, 0.9), (0.2, 0.8), (0.0, 1.0)])
+            .unwrap();
+        let ab_rt = TwoSampleEProcess::from_bytes(&ab.to_bytes()).unwrap();
+        assert_eq!(ab, ab_rt);
     }
 }

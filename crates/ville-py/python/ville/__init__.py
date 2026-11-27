@@ -5,6 +5,9 @@ from ._ville import (
     DetectorStatus,
     EProcess,
     ResettingEProcess,
+    ShiryaevRobertsDetector,
+    TwoSampleEProcess,
+    ebh_discoveries,
 )
 
 __all__ = [
@@ -12,4 +15,7 @@ __all__ = [
     "DetectorStatus",
     "EProcess",
     "ResettingEProcess",
+    "ShiryaevRobertsDetector",
+    "TwoSampleEProcess",
+    "ebh_discoveries",
 ]
