@@ -142,7 +142,7 @@ Reproduce locally with `./.venv/bin/python benchmarks/bench_early_stopping.py`:
 
 ```text
 ville Sequential Early-Stopping Benchmark (41 models x 25 reps, H0: p <= 0.15, alpha = 0.05)
-Runtime: 2540.75 ms
+Runtime: 931.58 ms
 --------------------------------------------------------------------------------------
 Auditor                   Total Samples  Samples/Sweep    Accuracy    Null FP  p=0.15 FP
 --------------------------------------------------------------------------------------

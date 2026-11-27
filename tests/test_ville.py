@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+from typing import Literal
 import pytest
 
 import ville
@@ -42,7 +43,7 @@ def test_monte_carlo_null_anytime_false_rejection_rate() -> None:
 
 
 @pytest.mark.parametrize("strategy", ["ons", "kelly", "mixture"])
-def test_strict_predictability_of_bets(strategy: str) -> None:
+def test_strict_predictability_of_bets(strategy: Literal["ons", "kelly", "mixture"]) -> None:
     history = [0.0, 1.0, 0.3, 0.9, 0.2, 0.8, 0.7]
     mu_0 = 0.25
 
@@ -164,6 +165,35 @@ def test_validation_errors_mapped_to_value_error() -> None:
     with pytest.raises(ValueError):
         proc.update_batch([0.2, 0.4, 1.5, 0.3])
     assert proc.n == 0
+
+
+def test_boundary_zero_one_streams_and_two_sided_detector() -> None:
+    p_zeros = EProcess(null_mean=0.5, alpha=0.05, side="less", strategy="ons")
+    st_empty = p_zeros.update_batch([])
+    assert st_empty.n == 0 and st_empty.ci_low == 0.0 and st_empty.ci_high == 1.0
+
+    st_z = p_zeros.update_batch([0.0] * 25)
+    assert st_z.ci_low == 0.0
+    assert st_z.ci_high < 0.20
+    assert st_z.rejected is True
+
+    p_ones = EProcess(null_mean=0.5, alpha=0.05, side="greater", strategy="mixture")
+    st_o = p_ones.update_batch([1.0] * 25)
+    assert st_o.ci_high == 1.0
+    assert st_o.ci_low >= 0.75
+    assert st_o.rejected is True
+
+    # Exact reflection symmetry of mixture confidence sequence under X -> 1 - X
+    p_mix_zeros = EProcess(null_mean=0.5, alpha=0.05, side="less", strategy="mixture")
+    st_mz = p_mix_zeros.update_batch([0.0] * 25)
+    assert math.isclose(st_mz.ci_high, 1.0 - st_o.ci_low, rel_tol=0.0, abs_tol=1e-12)
+
+    det2 = ResettingEProcess(null_mean=0.5, threshold=20.0, side="two_sided", strategy="kelly")
+    last_det = det2.update(0.0)
+    for _ in range(30):
+        last_det = det2.update(0.0)
+    assert last_det.alarm is True
+    assert "DetectorStatus(" in repr(last_det)
 
 
 def test_public_exports() -> None:

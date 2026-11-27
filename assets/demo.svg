@@ -38,7 +38,7 @@
   <circle cx="22" cy="20" r="6" fill="#EF4444"/>
   <circle cx="42" cy="20" r="6" fill="#F59E0B"/>
   <circle cx="62" cy="20" r="6" fill="#10B981"/>
-  <text x="440" y="24" text-anchor="middle" fill="#94A3B8" class="title">ville — Rust + PyO3 (abi3) Live Benchmark Session</text>
+  <text x="440" y="24" text-anchor="middle" fill="#94A3B8" class="title">ville — Rust + PyO3 (abi3) Release Benchmark</text>
   <rect x="758" y="10" width="104" height="20" rx="10" fill="#1E293B"/>
   <text x="810" y="24" text-anchor="middle" fill="#06B6D4" class="mono" style="font-size:11px;font-weight:700;">RUST 1.99</text>
 
@@ -54,6 +54,6 @@
     <text x="28" y="214" fill="#F87171" class="mono l5">Naive z-peeking                   50210         2008.4      94.34%      4.00%     26.60%</text>
     <text x="28" y="236" fill="#06B6D4" class="mono l6">ville (ONS e-process)             74608         2984.3      87.32%      0.00%      1.40%</text>
     <text x="28" y="258" fill="#334155" class="mono l7">--------------------------------------------------------------------------------------</text>
-    <text x="28" y="280" fill="#6EE7B7" class="mono l8">✓ 63.61% sample reduction vs Fixed N=200 with strict anytime Type-I error &lt;= 5%</text>
+    <text x="28" y="280" fill="#6EE7B7" class="mono l8">✓ 63.61% fewer samples vs Fixed N=200, anytime FP &lt;= 5% (931.58 ms)</text>
   </g>
 </svg>
