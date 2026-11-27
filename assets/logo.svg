@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="ville logo">
+  <rect x="8" y="8" width="112" height="112" rx="26" fill="#0B0F17" stroke="#1E293B" stroke-width="2"/>
+  <path d="M24,42 Q60,56 104,58 L104,82 Q60,84 24,98 Z" fill="#06B6D4" fill-opacity="0.16"/>
+  <line x1="24" y1="36" x2="104" y2="36" stroke="#10B981" stroke-width="2.2" stroke-dasharray="5,4"/>
+  <polyline points="24,84 38,80 50,85 64,68 76,56 90,32 102,24" fill="none" stroke="#06B6D4" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="90" cy="36" r="5" fill="#10B981"/>
+</svg>

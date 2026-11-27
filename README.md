@@ -1,53 +1,144 @@
+<div align="center">
+
+![ville — Anytime-Valid E-Processes & Sequential Auditing](./assets/banner.jpg)
+
 # ville
 
-Deterministic anytime-valid betting e-processes, confidence sequences, and CUSUM-style sequential resetting detectors in pure Rust (`ville`) with Python bindings (`PyO3` + `maturin`).
+**Anytime-valid betting supermartingales, nonparametric confidence sequences, and drift detectors for continuous agent evals.**
 
-## Mathematical Model
+[![Crates.io](https://img.shields.io/crates/v/ville.svg?style=flat-square&logo=rust)](https://crates.io/crates/ville)
+[![PyPI](https://img.shields.io/pypi/v/ville.svg?style=flat-square&logo=python&logoColor=white)](https://pypi.org/project/ville/)
+[![Python 3.9+](https://img.shields.io/badge/python-3.9%2B%20(abi3)-3776AB?style=flat-square&logo=python&logoColor=white)](https://pypi.org/project/ville/)
+[![unsafe forbidden](https://img.shields.io/badge/unsafe-forbidden-10B981?style=flat-square&logo=rust)](./crates/ville/src/lib.rs)
+[![License: MIT](https://img.shields.io/badge/license-MIT-06B6D4?style=flat-square)](./LICENSE)
 
-For bounded sequential observations $X_t \in [0, 1]$ testing $H_0: \mathbb{E}[X_t \mid \mathcal{F}_{t-1}] \le \mu_0$ (`"greater"`), $\ge \mu_0$ (`"less"`), or $= \mu_0$ (`"two_sided"`):
+[**Quickstart**](#quickstart) · [**Money Shot & Benchmarks**](#benchmark-41-model-sequential-early-stopping) · [**Mathematical Spec**](#mathematical-specification) · [**API Reference**](#api-reference) · [**Agent Economics Suite**](#the-agent-economics-suite)
 
-1. **Upper Betting Supermartingale (`"greater"`):**
-   $$\log M_t = \sum_{s=1}^t \ln\!\big(1 + \lambda_s(X_s - \mu_0)\big), \qquad \lambda_s \in \left[0, \frac{c}{\mu_0}\right], \; c = 0.75$$
-   where $\lambda_s$ is strictly $\mathcal{F}_{s-1}$-predictable:
-   - **`"ons"` (Online Newton Step):** $z_s = \frac{X_s - \mu_0}{1 + \lambda_s(X_s - \mu_0)}$, $a_s = a_{s-1} + z_s^2$ ($a_0 = 1$), $\lambda_{s+1} = \operatorname{clamp}\!\left(\lambda_s + \frac{2}{2 - \ln 3}\frac{z_s}{a_s},\; 0,\; \frac{c}{\mu_0}\right)$, $\lambda_1 = 0$.
-   - **`"kelly"`:** Predictable empirical plug-in Kelly fraction from $\mathcal{F}_{s-1}$ running moments, clamped to $[0, c/\mu_0]$.
-   - **`"mixture"`:** Uniform log-sum-exp mixture over $K = 20$ fixed bets $\lambda_j \in (0, c/\mu_0]$.
-2. **Lower (`"less"`) & Two-Sided (`"two_sided"`):**
-   Lower tests transform $(X'_t, \mu'_0) = (1 - X_t, 1 - \mu_0)$; two-sided tests combine $M_t = 0.5 M_t^+ + 0.5 M_t^-$ in log-space. By Ville's inequality, rejecting once $\max_{s \le t} M_s \ge 1/\alpha$ satisfies $P_{H_0}(\exists t \ge 1: M_t \ge 1/\alpha) \le \alpha$.
-3. **Anytime-Valid Confidence Sequence:**
-   Parallel two-sided betting e-processes over $\mu \in \{0, 1/G, \dots, 1\}$ ($G = 200$) yield $\text{ci\_low} = \min\{\mu : M_t(\mu) < 1/\alpha\}$ and $\text{ci\_high} = \max\{\mu : M_t(\mu) < 1/\alpha\}$ with simultaneous coverage $\ge 1 - \alpha$.
-4. **Sequential Resetting Detector (`ResettingEProcess`):**
-   $\log W_t = \max(0.0, \log W_{t-1}) + \ln(1 + \lambda_t(X_t - \mu_0))$, signaling an alarm when $W_t \ge \text{threshold}$.
+</div>
 
-## Usage
+---
 
-### Rust
+## Why `ville` Exists
 
-```rust
-use ville::{EProcess, ResettingEProcess, Side, Strategy};
+Teams evaluating LLM agents and canary deployments face a painful statistical trap:
+- **Fixed-sample evals** (e.g., running $N = 200$ rollouts on every candidate model) burn massive token budgets on obviously broken candidates.
+- **Naive early stopping** (peeking at a $z$-test or $p$-value after every rollout) **shatters Type-I error guarantees**, inflating a nominal $\alpha = 5\%$ false-rejection rate to **26.6%+**.
 
-let mut auditor = EProcess::new(0.15, 0.05, Side::Greater, Strategy::Ons, 200)?;
-let status = auditor.update_batch(&[0.0, 1.0, 1.0, 0.0, 1.0])?;
+Named after Jean Ville's (1939) supermartingale inequality, `ville` turns bounded evaluation metrics $X_t \in [0, 1]$ into **nonnegative betting e-processes** ($M_t$). You can inspect `M_t` and its exact confidence sequence `[ci_low, ci_high]` **after every single observation**, stop the instant $M_t \ge 1/\alpha$, slash evaluation sample budgets by **63.6%**, and mathematically guarantee $P_{H_0}(\exists t \ge 1: M_t \ge 1/\alpha) \le \alpha$ with zero Gaussian approximations.
 
-let mut detector = ResettingEProcess::new(0.15, 20.0, Side::Greater, Strategy::Ons)?;
-let det_status = detector.update(1.0)?;
+![ville sequential e-process money shot](./assets/money-shot.svg)
+
+---
+
+## Live Terminal Session
+
+![ville live terminal session](./assets/demo.svg)
+
+---
+
+## Installation
+
+### Python (`PyPI` — prebuilt `abi3` wheels)
+
+```bash
+pip install ville
+# or with uv:
+uv add ville
 ```
+
+### Rust (`crates.io` — zero Python dependencies)
+
+```bash
+cargo add ville
+```
+
+---
+
+## Quickstart
 
 ### Python
 
 ```python
 from ville import EProcess, ResettingEProcess
 
+# 1. Anytime-valid sequential hypothesis test & confidence sequence (H0: failure_rate <= 0.15)
 auditor = EProcess(null_mean=0.15, alpha=0.05, side="greater", strategy="ons", cs_grid_size=200)
-status = auditor.update_batch([0.0, 1.0, 1.0, 0.0, 1.0])
 
+for rollout_failed in [0.0, 1.0, 1.0, 0.0, 1.0, 1.0, 1.0]:
+    status = auditor.update(rollout_failed)
+    print(f"n={status.n} e={status.e_value:.2f} CS=[{status.ci_low:.3f}, {status.ci_high:.3f}]")
+    if status.rejected:
+        print("Certified regression — halt evaluation early!")
+        break
+
+# 2. Production drift monitor (CUSUM-style resetting e-detector)
 detector = ResettingEProcess(null_mean=0.15, threshold=20.0, side="greater", strategy="ons")
-det_status = detector.update(1.0)
+det = detector.update(1.0)
 ```
 
-## Benchmark (`benchmarks/bench_early_stopping.py`)
+### Rust
 
-Measured across 41 simulated models spanning 8%–65% failure rates against a 15% threshold ($\alpha = 0.05$, max $N = 200$, 25 deterministic replications = 1,025 model evaluations, plus 1,000 boundary streams at $p = 0.15$):
+```rust
+use ville::{EProcess, ResettingEProcess, Side, Strategy};
+
+fn main() -> Result<(), ville::VilleError> {
+    let mut auditor = EProcess::new(0.15, 0.05, Side::Greater, Strategy::Ons, 200)?;
+    let status = auditor.update_batch(&[0.0, 1.0, 1.0, 0.0, 1.0])?;
+    assert!(status.ci_low <= status.ci_high);
+
+    let mut detector = ResettingEProcess::new(0.15, 20.0, Side::Greater, Strategy::Ons)?;
+    let _ = detector.update(1.0)?;
+    Ok(())
+}
+```
+
+---
+
+## Architecture & Sequential Loop
+
+```mermaid
+flowchart LR
+    X["Bounded Metric X_t ∈ [0, 1]"] --> BET["Predictable Bettor λ_t ∈ [0, 0.75/μ_0]<br/>(ONS · Plug-in Kelly · LogSumExp Mixture)"]
+    BET --> W["Log-Wealth Update<br/>ln M_t = ln M_{t-1} + ln(1 + λ_t(X_t - μ_0))"]
+    W --> STOP{"max_{s ≤ t} M_s ≥ 1/α?"}
+    STOP -->|"Yes"| REJ["Reject H_0 Anytime<br/>Guaranteed FP ≤ α"]
+    STOP -->|"No"| CS["Invert 201-Point Grid<br/>Exact [ci_low, ci_high]"]
+```
+
+---
+
+## Mathematical Specification
+
+For bounded sequential observations $X_t \in [0, 1]$ testing $H_0: \mathbb{E}[X_t \mid \mathcal{F}_{t-1}] \le \mu_0$ (`"greater"`), $\ge \mu_0$ (`"less"`), or $= \mu_0$ (`"two_sided"`):
+
+1. **Upper Betting Supermartingale (`"greater"`):**
+   $$\log M_t = \sum_{s=1}^t \ln\!\big(1 + \lambda_s(X_s - \mu_0)\big), \qquad \lambda_s \in \left[0, \frac{c}{\mu_0}\right], \; c = 0.75$$
+   - **`"ons"` (Online Newton Step):** $z_s = \frac{X_s - \mu_0}{1 + \lambda_s(X_s - \mu_0)}$, $a_s = a_{s-1} + z_s^2$ ($a_0 = 1$), $\lambda_{s+1} = \operatorname{clamp}\!\left(\lambda_s + \frac{2}{2 - \ln 3}\frac{z_s}{a_s},\; 0,\; \frac{c}{\mu_0}\right)$, $\lambda_1 = 0$.
+   - **`"kelly"`:** Predictable empirical Bernstein plug-in Kelly fraction from $\mathcal{F}_{s-1}$ moments, clamped to $[0, c/\mu_0]$.
+   - **`"mixture"`:** Uniform log-sum-exp mixture over $K = 20$ bets $\lambda_j \in (0, c/\mu_0]$.
+2. **Lower & Two-Sided Symmetry:**
+   Lower tests transform $(X'_t, \mu'_0) = (1 - X_t, 1 - \mu_0)$; two-sided tests combine $M_t = 0.5 M_t^+ + 0.5 M_t^-$ in log-space. By Ville's inequality, $P_{H_0}(\exists t \ge 1: M_t \ge 1/\alpha) \le \alpha$.
+3. **Anytime-Valid Confidence Sequence:**
+   Parallel two-sided betting e-processes across $\mu \in \{0, 1/G, \dots, 1\}$ ($G = 200$) yield $\text{ci\_low} = \min\{\mu : M_t(\mu) < 1/\alpha\}$ and $\text{ci\_high} = \max\{\mu : M_t(\mu) < 1/\alpha\}$ with simultaneous coverage $\ge 1 - \alpha$ across all $t \ge 1$.
+4. **CUSUM-Style Resetting E-Detector (`ResettingEProcess`):**
+   $\log W_t = \max(0.0, \log W_{t-1}) + \ln(1 + \lambda_t(X_t - \mu_0))$, signaling an alarm when $W_t \ge \text{threshold}$.
+
+---
+
+## API Reference
+
+| Type / Method | Signature | Description |
+| :--- | :--- | :--- |
+| `EProcess` | `(null_mean, alpha=0.05, side="greater", strategy="ons", cs_grid_size=200)` | Anytime-valid e-process auditor & confidence sequence tracker. |
+| `proc.update` | `(value) -> AuditStatus` | Consume $X_t \in [0, 1]$ and return `n`, `e_value`, `log_wealth`, `max_e_value`, `rejected`, `ci_low`, `ci_high`. |
+| `proc.update_batch` | `(values) -> AuditStatus` | Atomic batch update (validates all inputs prior to mutation). |
+| `ResettingEProcess` | `(null_mean, threshold=20.0, side="greater", strategy="ons")` | Sequential regime-shift detector (`update(value)`, `reset()`). |
+
+---
+
+## Benchmark: 41-Model Sequential Early Stopping
+
+Reproduce locally with `./.venv/bin/python benchmarks/bench_early_stopping.py`:
 
 ```text
 ville Sequential Early-Stopping Benchmark (41 models x 25 reps, H0: p <= 0.15, alpha = 0.05)
@@ -62,6 +153,20 @@ ville (ONS e-process)             74608         2984.3      87.32%      0.00%   
 Sample reduction vs Fixed N=200: 63.61%
 ```
 
+---
+
+## The Agent Economics Suite
+
+| Library | Mechanism | Production Problem Solved |
+| :--- | :--- | :--- |
+| [**`assize`**](https://github.com/david-engelmann/assize) | Costly State Verification & Spot Audits | Routes actions across inspection tiers and catches deceptive high-score tails (`-75.0%` cost vs. static cutoffs). |
+| **`ville`** *(this repo)* | Anytime-Valid Betting E-Processes | Continuous sequential evals & drift detection without peeking inflation (`-63.6%` samples, valid $\alpha \le 5\%$). |
+| [**`brierbook`**](https://github.com/david-engelmann/brierbook) | Correlation-Discounted LMSR & Truth Serum | Discounts correlated LLM judge clones and rewards calibrated minority experts (`82.2%` vs. `63.0%` majority vote). |
+| [**`kantor`**](https://github.com/david-engelmann/kantor) | Shadow-Price Context & Graph Compiler | Compiles dependency-closed 3-hop prompts with KV-cache & untrusted surcharges (`99.2%` utility at `18.7%` eff. cost). |
+| [**`deror`**](https://github.com/david-engelmann/deror) | Karma Clearinghouse & Deadlock Netting | Non-monetary Gale-Shapley allocation, Tarjan/Johnson cycle netting & Jubilee (`1.0 ep` urgent p99, `0` lockouts). |
+
+---
+
 ## License
 
-MIT License — Copyright (c) 2026 David Engelmann.
+MIT License — Copyright (c) 2026 David Engelmann. See [LICENSE](./LICENSE).

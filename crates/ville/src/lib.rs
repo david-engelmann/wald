@@ -4,6 +4,21 @@
 //! `ville` constructs nonnegative test supermartingales (`M_t`) for bounded observations
 //! `X_t in [0, 1]` using strictly predictable betting fractions (`ons`, `kelly`, `mixture`),
 //! guaranteeing `P_{H_0}(exists t >= 1 : M_t >= 1 / alpha) <= alpha` by Ville's inequality.
+//!
+//! # Quickstart
+//!
+//! ```rust
+//! use ville::{EProcess, ResettingEProcess, Side, Strategy};
+//!
+//! let mut auditor = EProcess::new(0.15, 0.05, Side::Greater, Strategy::Ons, 200).unwrap();
+//! let status = auditor.update_batch(&[0.0, 1.0, 1.0, 1.0, 0.0, 1.0]).unwrap();
+//! assert!(status.e_value >= 1.0);
+//! assert!(status.ci_low <= status.ci_high);
+//!
+//! let mut detector = ResettingEProcess::new(0.15, 20.0, Side::Greater, Strategy::Ons).unwrap();
+//! let det = detector.update(1.0).unwrap();
+//! assert_eq!(det.n, 1);
+//! ```
 
 use std::str::FromStr;
 
