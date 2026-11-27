@@ -1,0 +1,162 @@
+"""Reproducible sequential early-stopping benchmark for `ville`.
+
+Evaluates 41 simulated models with failure rates spanning 8% to 65% against a
+15% maximum tolerable failure threshold (`H_0: p <= 0.15`, `alpha = 0.05`,
+maximum budget `N = 200` per model), replicated across 25 deterministic seeds
+(1,025 model audits total), plus a 1,000-trial boundary null audit at p = 15%.
+"""
+
+from __future__ import annotations
+
+import math
+import time
+from ville import EProcess
+
+
+def splitmix64(x: int) -> int:
+    x = (x + 0x9E3779B97F4A7C15) & 0xFFFFFFFFFFFFFFFF
+    x = ((x ^ (x >> 30)) * 0xBF58476D1CE4E5B9) & 0xFFFFFFFFFFFFFFFF
+    x = ((x ^ (x >> 27)) * 0x94D049BB133111EB) & 0xFFFFFFFFFFFFFFFF
+    return (x ^ (x >> 31)) & 0xFFFFFFFFFFFFFFFF
+
+
+def uniform(seed: int) -> float:
+    return (splitmix64(seed) >> 11) / float(1 << 53)
+
+
+def one_sided_z_reject(sum_x: float, n: int, mu_0: float, z_crit: float = 1.6448536269514722) -> bool:
+    se = math.sqrt(mu_0 * (1.0 - mu_0) / n)
+    return ((sum_x / n) - mu_0) / se >= z_crit
+
+
+def main() -> None:
+    mu_0 = 0.15
+    alpha = 0.05
+    max_n = 200
+    n_models = 41
+    n_reps = 25
+    rates = [0.08 + i * ((0.65 - 0.08) / (n_models - 1)) for i in range(n_models)]
+
+    fixed_samples = 0
+    fixed_correct = 0
+    fixed_null_rejects = 0
+    fixed_null_total = 0
+
+    peek_samples = 0
+    peek_correct = 0
+    peek_null_rejects = 0
+
+    ville_samples = 0
+    ville_correct = 0
+    ville_null_rejects = 0
+
+    t0 = time.perf_counter()
+    for rep in range(n_reps):
+        for m_idx, p_true in enumerate(rates):
+            is_bad = p_true > mu_0
+            base_seed = (rep * 100_000) + (m_idx * 1_000) + 1
+            xs = [1.0 if uniform(base_seed + t) < p_true else 0.0 for t in range(max_n)]
+
+            # 1. Fixed-N = 200 evaluation
+            fixed_samples += max_n
+            rej_fixed = one_sided_z_reject(sum(xs), max_n, mu_0)
+            if rej_fixed == is_bad:
+                fixed_correct += 1
+            if not is_bad:
+                fixed_null_total += 1
+                if rej_fixed:
+                    fixed_null_rejects += 1
+
+            # 2. Naive sequential z-peeking (starts after 10 samples)
+            run_sum = 0.0
+            rej_peek = False
+            used_peek = max_n
+            for idx, x in enumerate(xs, start=1):
+                run_sum += x
+                if idx >= 10 and one_sided_z_reject(run_sum, idx, mu_0):
+                    rej_peek = True
+                    used_peek = idx
+                    break
+            peek_samples += used_peek
+            if rej_peek == is_bad:
+                peek_correct += 1
+            if not is_bad and rej_peek:
+                peek_null_rejects += 1
+
+            # 3. ville anytime-valid ONS e-process
+            proc = EProcess(null_mean=mu_0, alpha=alpha, side="greater", strategy="ons", cs_grid_size=20)
+            rej_ville = False
+            used_ville = max_n
+            for idx, x in enumerate(xs, start=1):
+                st = proc.update(x)
+                if st.rejected:
+                    rej_ville = True
+                    used_ville = idx
+                    break
+            ville_samples += used_ville
+            if rej_ville == is_bad:
+                ville_correct += 1
+            if not is_bad and rej_ville:
+                ville_null_rejects += 1
+
+    # Boundary Type-I error check directly at p = mu_0 = 0.15 across 1,000 streams of length 200
+    boundary_trials = 1_000
+    fixed_b_fp = 0
+    peek_b_fp = 0
+    ville_b_fp = 0
+    for b in range(boundary_trials):
+        b_seed = 80_000_000 + b * 500
+        xs = [1.0 if uniform(b_seed + t) < mu_0 else 0.0 for t in range(max_n)]
+        if one_sided_z_reject(sum(xs), max_n, mu_0):
+            fixed_b_fp += 1
+        s = 0.0
+        for idx, x in enumerate(xs, start=1):
+            s += x
+            if idx >= 10 and one_sided_z_reject(s, idx, mu_0):
+                peek_b_fp += 1
+                break
+        proc = EProcess(null_mean=mu_0, alpha=alpha, side="greater", strategy="ons", cs_grid_size=4)
+        if proc.update_batch(xs).rejected:
+            ville_b_fp += 1
+
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    total_evals = n_models * n_reps
+
+    print("ville Sequential Early-Stopping Benchmark (41 models x 25 reps, H0: p <= 0.15, alpha = 0.05)")
+    print(f"Runtime: {elapsed_ms:.2f} ms")
+    print("-" * 86)
+    print(
+        f"{'Auditor':<24} {'Total Samples':>14} {'Samples/Sweep':>14} {'Accuracy':>11} {'Null FP':>10} {'p=0.15 FP':>10}"
+    )
+    print("-" * 86)
+    print(
+        f"{'Fixed N = 200':<24} "
+        f"{fixed_samples:>14d} "
+        f"{fixed_samples / n_reps:>14.1f} "
+        f"{100.0 * fixed_correct / total_evals:>10.2f}% "
+        f"{100.0 * fixed_null_rejects / fixed_null_total:>9.2f}% "
+        f"{100.0 * fixed_b_fp / boundary_trials:>9.2f}%"
+    )
+    print(
+        f"{'Naive z-peeking':<24} "
+        f"{peek_samples:>14d} "
+        f"{peek_samples / n_reps:>14.1f} "
+        f"{100.0 * peek_correct / total_evals:>10.2f}% "
+        f"{100.0 * peek_null_rejects / fixed_null_total:>9.2f}% "
+        f"{100.0 * peek_b_fp / boundary_trials:>9.2f}%"
+    )
+    print(
+        f"{'ville (ONS e-process)':<24} "
+        f"{ville_samples:>14d} "
+        f"{ville_samples / n_reps:>14.1f} "
+        f"{100.0 * ville_correct / total_evals:>10.2f}% "
+        f"{100.0 * ville_null_rejects / fixed_null_total:>9.2f}% "
+        f"{100.0 * ville_b_fp / boundary_trials:>9.2f}%"
+    )
+    print("-" * 86)
+    savings = 100.0 * (1.0 - ville_samples / fixed_samples)
+    print(f"Sample reduction vs Fixed N=200: {savings:.2f}%")
+
+
+if __name__ == "__main__":
+    main()

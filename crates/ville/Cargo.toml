@@ -1,0 +1,15 @@
+[package]
+name = "ville"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Anytime-valid betting e-processes, confidence sequences, and sequential resetting detectors"
+readme = "../../README.md"
+keywords = ["statistics", "e-process", "supermartingale", "sequential", "confidence-sequence"]
+categories = ["mathematics", "science", "algorithms"]
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+thiserror = "2.0"
