@@ -5,6 +5,11 @@ All notable changes to `ville` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-11-28
+
+### Added
+- Zero-allocation $O(1)$ pure sequential hypothesis-testing mode (`cs_grid_size=0` on `EProcess` and `TwoSampleEProcess`), bypassing confidence-sequence grid allocation and maintenance when callers only require anytime-valid `e_value` / `rejected` SLA monitoring (`~8 ns/update`).
+
 ## [0.2.0] - 2026-11-27
 
 ### Added

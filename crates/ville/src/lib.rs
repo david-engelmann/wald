@@ -50,7 +50,7 @@ pub enum VilleError {
     InvalidAlpha(f64),
     #[error("invalid threshold: {0} (must be finite and > 1.0)")]
     InvalidThreshold(f64),
-    #[error("invalid cs_grid_size: {0} (must be in [2, 100000])")]
+    #[error("invalid cs_grid_size: {0} (must be 0 or in [2, 100000])")]
     InvalidGridSize(usize),
     #[error("invalid side: '{0}' (expected 'greater', 'less', or 'two_sided')")]
     InvalidSide(String),
@@ -699,7 +699,7 @@ impl EProcess {
         if !alpha.is_finite() || alpha <= 0.0 || alpha >= 1.0 {
             return Err(VilleError::InvalidAlpha(alpha));
         }
-        if !(2..=100_000).contains(&cs_grid_size) {
+        if cs_grid_size != 0 && !(2..=100_000).contains(&cs_grid_size) {
             return Err(VilleError::InvalidGridSize(cs_grid_size));
         }
 
@@ -712,16 +712,18 @@ impl EProcess {
             Side::Greater => None,
         };
 
-        let mut interior_grid = Vec::with_capacity(cs_grid_size - 1);
-        for g in 1..cs_grid_size {
-            let mu = (g as f64) / (cs_grid_size as f64);
-            interior_grid.push(InteriorGridPoint {
-                mu,
-                pos: UpperProcess::new(mu, strategy),
-                neg: UpperProcess::new(1.0 - mu, strategy),
-                max_log_wealth: 0.0,
-                rejected: false,
-            });
+        let mut interior_grid = Vec::with_capacity(cs_grid_size.saturating_sub(1));
+        if cs_grid_size >= 2 {
+            for g in 1..cs_grid_size {
+                let mu = (g as f64) / (cs_grid_size as f64);
+                interior_grid.push(InteriorGridPoint {
+                    mu,
+                    pos: UpperProcess::new(mu, strategy),
+                    neg: UpperProcess::new(1.0 - mu, strategy),
+                    max_log_wealth: 0.0,
+                    rejected: false,
+                });
+            }
         }
         let active_hi = interior_grid.len(); // exclusive upper bound
 
@@ -842,31 +844,35 @@ impl EProcess {
     /// Return the current [`AuditStatus`] without consuming a new observation.
     #[must_use]
     pub fn status(&self) -> AuditStatus {
-        let mut low: Option<f64> = None;
-        let mut high: Option<f64> = None;
+        let (ci_low, ci_high) = if self.cs_grid_size == 0 {
+            (0.0, 1.0)
+        } else {
+            let mut low: Option<f64> = None;
+            let mut high: Option<f64> = None;
 
-        if !self.zero_rejected {
-            low = Some(0.0);
-            high = Some(0.0);
-        }
-
-        if self.active_lo < self.active_hi {
-            if low.is_none() {
-                low = Some(self.interior_grid[self.active_lo].mu);
+            if !self.zero_rejected {
+                low = Some(0.0);
+                high = Some(0.0);
             }
-            high = Some(self.interior_grid[self.active_hi - 1].mu);
-        }
 
-        if !self.one_rejected {
-            if low.is_none() {
-                low = Some(1.0);
+            if self.active_lo < self.active_hi {
+                if low.is_none() {
+                    low = Some(self.interior_grid[self.active_lo].mu);
+                }
+                high = Some(self.interior_grid[self.active_hi - 1].mu);
             }
-            high = Some(1.0);
-        }
 
-        let (ci_low, ci_high) = match (low, high) {
-            (Some(l), Some(h)) => (l, h),
-            _ => (self.fallback_mu, self.fallback_mu),
+            if !self.one_rejected {
+                if low.is_none() {
+                    low = Some(1.0);
+                }
+                high = Some(1.0);
+            }
+
+            match (low, high) {
+                (Some(l), Some(h)) => (l, h),
+                _ => (self.fallback_mu, self.fallback_mu),
+            }
         };
 
         AuditStatus {
@@ -963,7 +969,7 @@ impl EProcess {
         if alpha <= 0.0 || alpha >= 1.0 {
             return Err(VilleError::InvalidAlpha(alpha));
         }
-        if !(2..=100_000).contains(&cs_grid_size) {
+        if cs_grid_size != 0 && !(2..=100_000).contains(&cs_grid_size) {
             return Err(VilleError::InvalidGridSize(cs_grid_size));
         }
         let n = r.usize()?;
@@ -984,7 +990,7 @@ impl EProcess {
         let active_lo = r.usize()?;
         let active_hi = r.usize()?;
         let fallback_mu = r.finite_f64()?;
-        let expected_len = cs_grid_size - 1;
+        let expected_len = cs_grid_size.saturating_sub(1);
         if active_lo > active_hi || active_hi > expected_len {
             return Err(VilleError::InvalidSnapshot("invalid active grid bounds"));
         }

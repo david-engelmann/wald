@@ -177,6 +177,13 @@ def test_pickle_and_snapshot_roundtrips() -> None:
     ab2 = pickle.loads(pickle.dumps(ab))
     assert math.isclose(ab.update(0.2, 0.8).log_wealth, ab2.update(0.2, 0.8).log_wealth, abs_tol=1e-15)
 
+    # Zero-allocation pure sequential test mode (cs_grid_size=0)
+    fast_p = EProcess(null_mean=0.15, alpha=0.05, cs_grid_size=0)
+    st_fast = fast_p.update_batch([0.4, 0.9, 1.0, 0.8, 1.0])
+    assert st_fast.ci_low == 0.0 and st_fast.ci_high == 1.0
+    fast_restored = pickle.loads(pickle.dumps(fast_p))
+    assert math.isclose(fast_p.status().log_wealth, fast_restored.status().log_wealth, abs_tol=1e-15)
+
     with pytest.raises(ValueError):
         EProcess.from_bytes(b"corrupted")
 
