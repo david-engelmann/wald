@@ -30,6 +30,7 @@ def one_sided_z_reject(sum_x: float, n: int, mu_0: float, z_crit: float = 1.6448
 
 
 def main() -> None:
+    t_wall0 = time.perf_counter()
     mu_0 = 0.15
     alpha = 0.05
     max_n = 200
@@ -64,7 +65,7 @@ def main() -> None:
     ville_correct = 0
     ville_null_rejects = 0
 
-    t0 = time.perf_counter()
+    lib_s = 0.0
     for is_bad, xs in sweep_streams:
         # 1. Fixed-N = 200 evaluation
         fixed_samples += max_n
@@ -93,8 +94,10 @@ def main() -> None:
             peek_null_rejects += 1
 
         # 3. ville anytime-valid ONS e-process with dead-grid pruning & early halt
+        t_lib = time.perf_counter()
         proc = EProcess(null_mean=mu_0, alpha=alpha, side="greater", strategy="ons", cs_grid_size=20)
         st = proc.update_until_reject(xs)
+        lib_s += time.perf_counter() - t_lib
         rej_ville = st.rejected
         used_ville = st.n if rej_ville else max_n
         ville_samples += used_ville
@@ -116,15 +119,20 @@ def main() -> None:
             if idx >= 10 and one_sided_z_reject(s, idx, mu_0):
                 peek_b_fp += 1
                 break
+        t_lib = time.perf_counter()
         proc = EProcess(null_mean=mu_0, alpha=alpha, side="greater", strategy="ons", cs_grid_size=4)
-        if proc.update_until_reject(xs).rejected:
+        rej_b = proc.update_until_reject(xs).rejected
+        lib_s += time.perf_counter() - t_lib
+        if rej_b:
             ville_b_fp += 1
 
-    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    elapsed_ms = lib_s * 1000.0
+    wall_ms = (time.perf_counter() - t_wall0) * 1000.0
     total_evals = n_models * n_reps
 
     print("ville Sequential Early-Stopping Benchmark (41 models x 25 reps, H0: p <= 0.15, alpha = 0.05)")
     print(f"Runtime: {elapsed_ms:.2f} ms")
+    print(f"Wall time: {wall_ms:.2f} ms (incl. baselines & data generation)")
     print("-" * 86)
     print(
         f"{'Auditor':<24} {'Total Samples':>14} {'Samples/Sweep':>14} {'Accuracy':>11} {'Null FP':>10} {'p=0.15 FP':>10}"

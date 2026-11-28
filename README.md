@@ -92,6 +92,26 @@ fn main() -> Result<(), ville::VilleError> {
 }
 ```
 
+### New in v0.3.0: Zero-Allocation SLA Mode (`cs_grid_size=0`)
+
+```python
+from ville import EProcess
+
+sla = EProcess(null_mean=0.05, alpha=0.05, side="greater", strategy="ons", cs_grid_size=0)
+st = sla.update_batch([0.0, 1.0, 0.0, 1.0, 1.0])
+print(st.rejected, st.e_value)  # ci_low / ci_high are fixed at 0.0 / 1.0 in this mode
+```
+
+```rust
+use ville::{EProcess, Side, Strategy};
+
+let mut sla = EProcess::new(0.05, 0.05, Side::Greater, Strategy::Ons, 0).unwrap();
+let st = sla.update_batch(&[0.0, 1.0, 0.0, 1.0, 1.0]).unwrap();
+assert_eq!((st.ci_low, st.ci_high), (0.0, 1.0));
+```
+
+Use when you only need anytime-valid rejection (`e_value` / `rejected`). It skips allocating and updating the confidence-sequence grid. The e-process wealth is identical to the default mode.
+
 ---
 
 ## Architecture & Sequential Loop
@@ -129,9 +149,9 @@ For bounded sequential observations $X_t \in [0, 1]$ testing $H_0: \mathbb{E}[X_
 
 | Type / Method | Signature | Description |
 | :--- | :--- | :--- |
-| `EProcess` | `(null_mean, alpha=0.05, side="greater", strategy="ons", cs_grid_size=200)` | Anytime-valid e-process auditor & monotonically shrinking intersection confidence sequence tracker (`pickle`-able). |
+| `EProcess` | `(null_mean, alpha=0.05, side="greater", strategy="ons", cs_grid_size=200)` | Anytime-valid e-process auditor & monotonically shrinking intersection confidence sequence tracker (`cs_grid_size=0` disables the confidence sequence; `pickle`-able). |
 | `proc.update` / `update_batch` / `update_until_reject` | `(value[s]) -> AuditStatus` | Consume $X_t \in [0, 1]$ (with dead-grid pruning & GIL release) and return `n`, `e_value`, `log_wealth`, `max_e_value`, `rejected`, `ci_low`, `ci_high`. |
-| `TwoSampleEProcess` | `(null_margin=0.0, alpha=0.05, side="greater", strategy="ons", cs_grid_size=200)` | Anytime-valid sequential A/B test over paired rollouts `(baseline_a, candidate_b)` in $[0, 1]^2$. |
+| `TwoSampleEProcess` | `(null_margin=0.0, alpha=0.05, side="greater", strategy="ons", cs_grid_size=200)` | Anytime-valid sequential A/B test over paired rollouts `(baseline_a, candidate_b)` in $[0, 1]^2$ (`cs_grid_size=0` disables the confidence sequence). |
 | `ResettingEProcess` / `ShiryaevRobertsDetector` | `(null_mean, threshold=..., side="greater", strategy="ons")` | Lorden CUSUM (`threshold=20.0`) and stationary ARL-optimal Shiryaev–Roberts (`threshold=500.0`) drift detectors. |
 | `ebh_discoveries` | `(e_values, alpha=0.05) -> list[int]` | Wang & Ramdas (2022) False Discovery Rate control valid under arbitrary metric dependence. |
 
@@ -143,7 +163,6 @@ Reproduce locally with `./.venv/bin/python benchmarks/bench_early_stopping.py`:
 
 ```text
 ville Sequential Early-Stopping Benchmark (41 models x 25 reps, H0: p <= 0.15, alpha = 0.05)
-Runtime: 130.07 ms
 --------------------------------------------------------------------------------------
 Auditor                   Total Samples  Samples/Sweep    Accuracy    Null FP  p=0.15 FP
 --------------------------------------------------------------------------------------
@@ -153,6 +172,10 @@ ville (ONS e-process)             74608         2984.3      87.32%      0.00%   
 --------------------------------------------------------------------------------------
 Sample reduction vs Fixed N=200: 63.61%
 ```
+
+<!-- bench-provenance:start -->
+> **Library time:** median **104.03 ms** (IQR 87.02–141.09 ms) over 5 runs · wall time 883.48 ms · Apple M3 Max · rustc 1.99.1 (58cf8f9c3 2026-10-13) (Homebrew) · Python 3.12.7 · outcome lines verified identical across all runs · [raw results](./benchmarks/results/latest.json)
+<!-- bench-provenance:end -->
 
 ---
 

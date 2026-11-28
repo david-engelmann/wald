@@ -1792,4 +1792,11 @@ mod tests {
         let ab_rt = TwoSampleEProcess::from_bytes(&ab.to_bytes()).unwrap();
         assert_eq!(ab, ab_rt);
     }
+
+    #[test]
+    fn readme_v030_snippet() {
+        let mut sla = EProcess::new(0.05, 0.05, Side::Greater, Strategy::Ons, 0).unwrap();
+        let st = sla.update_batch(&[0.0, 1.0, 0.0, 1.0, 1.0]).unwrap();
+        assert_eq!((st.ci_low, st.ci_high), (0.0, 1.0));
+    }
 }

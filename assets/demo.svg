@@ -54,6 +54,6 @@
     <text x="28" y="214" fill="#F87171" class="mono l5">Naive z-peeking                   50210         2008.4      94.34%      4.00%     26.60%</text>
     <text x="28" y="236" fill="#06B6D4" class="mono l6">ville (ONS e-process)             74608         2984.3      87.32%      0.00%      1.40%</text>
     <text x="28" y="258" fill="#334155" class="mono l7">--------------------------------------------------------------------------------------</text>
-    <text x="28" y="280" fill="#6EE7B7" class="mono l8">✓ 63.61% fewer samples vs Fixed N=200, anytime FP &lt;= 5% (130.07 ms)</text>
+    <text x="28" y="280" fill="#6EE7B7" class="mono l8">✓ 63.61% fewer samples vs Fixed N=200, anytime FP &lt;= 5%</text>
   </g>
 </svg>

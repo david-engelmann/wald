@@ -1,0 +1,32 @@
+{
+  "bench_script": "benchmarks/bench_early_stopping.py",
+  "iqr_library_ms": [
+    87.015,
+    141.095
+  ],
+  "machine": {
+    "cpu": "Apple M3 Max",
+    "loadavg": [
+      112.26904296875,
+      103.4033203125,
+      115.544921875
+    ],
+    "platform": "macOS-14.6-arm64-arm-64bit",
+    "python": "3.12.7",
+    "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13) (Homebrew)"
+  },
+  "measured_at_parent_sha": "745651e",
+  "measured_on": "2026-11-28",
+  "median_library_ms": 104.03,
+  "median_wall_ms": 883.48,
+  "repo": "ville",
+  "runs_library_ms": [
+    162.87,
+    104.03,
+    88.48,
+    85.55,
+    119.32
+  ],
+  "stdout": "ville Sequential Early-Stopping Benchmark (41 models x 25 reps, H0: p <= 0.15, alpha = 0.05)\nRuntime: 104.03 ms\nWall time: 913.59 ms (incl. baselines & data generation)\n--------------------------------------------------------------------------------------\nAuditor                   Total Samples  Samples/Sweep    Accuracy    Null FP  p=0.15 FP\n--------------------------------------------------------------------------------------\nFixed N = 200                    205000         8200.0      91.80%      0.00%      5.00%\nNaive z-peeking                   50210         2008.4      94.34%      4.00%     26.60%\nville (ONS e-process)             74608         2984.3      87.32%      0.00%      1.40%\n--------------------------------------------------------------------------------------\nSample reduction vs Fixed N=200: 63.61%\n",
+  "version": "0.3.0"
+}
