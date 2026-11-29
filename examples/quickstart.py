@@ -1,8 +1,8 @@
-"""30-second quickstart for `ville`."""
+"""30-second quickstart for `wald`."""
 
 from __future__ import annotations
 
-from ville import EProcess, ResettingEProcess
+from wald import EProcess, ResettingEProcess
 
 
 def main() -> None:

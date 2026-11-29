@@ -2,14 +2,14 @@
 //! Anytime-valid betting e-processes, intersection confidence sequences, two-sample sequential
 //! A/B auditors, CUSUM & Shiryaev–Roberts drift detectors, and e-BH FDR control.
 //!
-//! `ville` constructs nonnegative test supermartingales (`M_t`) for bounded observations
+//! `wald` constructs nonnegative test supermartingales (`M_t`) for bounded observations
 //! `X_t in [0, 1]` using strictly predictable betting fractions (`ons`, `kelly`, `mixture`),
 //! guaranteeing `P_{H_0}(exists t >= 1 : M_t >= 1 / alpha) <= alpha` by Ville's inequality.
 //!
 //! # Quickstart
 //!
 //! ```rust
-//! use ville::{ebh_discoveries, EProcess, ResettingEProcess, Side, Strategy, TwoSampleEProcess};
+//! use wald::{ebh_discoveries, EProcess, ResettingEProcess, Side, Strategy, TwoSampleEProcess};
 //!
 //! let mut auditor = EProcess::new(0.15, 0.05, Side::Greater, Strategy::Ons, 200).unwrap();
 //! let status = auditor.update_batch(&[0.0, 1.0, 1.0, 1.0, 0.0, 1.0]).unwrap();
@@ -39,9 +39,9 @@ const SNAP_RESET: &[u8; 4] = b"VLR2";
 const SNAP_SR: &[u8; 4] = b"VLS2";
 const SNAP_TWOSAMP: &[u8; 4] = b"VLT2";
 
-/// Errors returned by `ville` constructors, sequential updates, multiple testing, and snapshots.
+/// Errors returned by `wald` constructors, sequential updates, multiple testing, and snapshots.
 #[derive(Debug, Clone, PartialEq, Error)]
-pub enum VilleError {
+pub enum WaldError {
     #[error("invalid null_mean: {0} (must be finite and strictly in (0, 1))")]
     InvalidNullMean(f64),
     #[error("invalid null_margin: {0} (must be finite and strictly in (-1, 1))")]
@@ -94,25 +94,25 @@ impl Side {
         }
     }
 
-    const fn from_tag(tag: u8) -> Result<Self, VilleError> {
+    const fn from_tag(tag: u8) -> Result<Self, WaldError> {
         match tag {
             0 => Ok(Self::Greater),
             1 => Ok(Self::Less),
             2 => Ok(Self::TwoSided),
-            _ => Err(VilleError::InvalidSnapshot("unknown Side tag")),
+            _ => Err(WaldError::InvalidSnapshot("unknown Side tag")),
         }
     }
 }
 
 impl FromStr for Side {
-    type Err = VilleError;
+    type Err = WaldError;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s {
             "greater" => Ok(Self::Greater),
             "less" => Ok(Self::Less),
             "two_sided" => Ok(Self::TwoSided),
-            other => Err(VilleError::InvalidSide(other.to_owned())),
+            other => Err(WaldError::InvalidSide(other.to_owned())),
         }
     }
 }
@@ -144,25 +144,25 @@ impl Strategy {
         }
     }
 
-    const fn from_tag(tag: u8) -> Result<Self, VilleError> {
+    const fn from_tag(tag: u8) -> Result<Self, WaldError> {
         match tag {
             0 => Ok(Self::Ons),
             1 => Ok(Self::Kelly),
             2 => Ok(Self::Mixture),
-            _ => Err(VilleError::InvalidSnapshot("unknown Strategy tag")),
+            _ => Err(WaldError::InvalidSnapshot("unknown Strategy tag")),
         }
     }
 }
 
 impl FromStr for Strategy {
-    type Err = VilleError;
+    type Err = WaldError;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s {
             "ons" => Ok(Self::Ons),
             "kelly" => Ok(Self::Kelly),
             "mixture" => Ok(Self::Mixture),
-            other => Err(VilleError::InvalidStrategy(other.to_owned())),
+            other => Err(WaldError::InvalidStrategy(other.to_owned())),
         }
     }
 }
@@ -303,65 +303,65 @@ struct ByteReader<'a> {
 }
 
 impl<'a> ByteReader<'a> {
-    fn new(buf: &'a [u8], expected_magic: &[u8; 4]) -> Result<Self, VilleError> {
+    fn new(buf: &'a [u8], expected_magic: &[u8; 4]) -> Result<Self, WaldError> {
         if buf.len() < 4 || &buf[..4] != expected_magic {
-            return Err(VilleError::InvalidSnapshot("bad magic header"));
+            return Err(WaldError::InvalidSnapshot("bad magic header"));
         }
         Ok(Self { buf, pos: 4 })
     }
-    fn u8(&mut self) -> Result<u8, VilleError> {
+    fn u8(&mut self) -> Result<u8, WaldError> {
         if self.pos >= self.buf.len() {
-            return Err(VilleError::InvalidSnapshot("unexpected EOF"));
+            return Err(WaldError::InvalidSnapshot("unexpected EOF"));
         }
         let v = self.buf[self.pos];
         self.pos += 1;
         Ok(v)
     }
-    fn bool(&mut self) -> Result<bool, VilleError> {
+    fn bool(&mut self) -> Result<bool, WaldError> {
         match self.u8()? {
             0 => Ok(false),
             1 => Ok(true),
-            _ => Err(VilleError::InvalidSnapshot("invalid bool byte")),
+            _ => Err(WaldError::InvalidSnapshot("invalid bool byte")),
         }
     }
-    fn u64(&mut self) -> Result<u64, VilleError> {
+    fn u64(&mut self) -> Result<u64, WaldError> {
         if self.pos + 8 > self.buf.len() {
-            return Err(VilleError::InvalidSnapshot("unexpected EOF reading u64"));
+            return Err(WaldError::InvalidSnapshot("unexpected EOF reading u64"));
         }
         let mut arr = [0_u8; 8];
         arr.copy_from_slice(&self.buf[self.pos..self.pos + 8]);
         self.pos += 8;
         Ok(u64::from_le_bytes(arr))
     }
-    fn usize(&mut self) -> Result<usize, VilleError> {
+    fn usize(&mut self) -> Result<usize, WaldError> {
         usize::try_from(self.u64()?)
-            .map_err(|_| VilleError::InvalidSnapshot("usize overflow on platform"))
+            .map_err(|_| WaldError::InvalidSnapshot("usize overflow on platform"))
     }
-    fn finite_f64(&mut self) -> Result<f64, VilleError> {
+    fn finite_f64(&mut self) -> Result<f64, WaldError> {
         let bits = self.u64()?;
         let v = f64::from_bits(bits);
         if !v.is_finite() {
-            return Err(VilleError::InvalidSnapshot("non-finite float in snapshot"));
+            return Err(WaldError::InvalidSnapshot("non-finite float in snapshot"));
         }
         Ok(v)
     }
-    fn any_f64(&mut self) -> Result<f64, VilleError> {
+    fn any_f64(&mut self) -> Result<f64, WaldError> {
         let bits = self.u64()?;
         let v = f64::from_bits(bits);
         if v.is_nan() {
-            return Err(VilleError::InvalidSnapshot("NaN float in snapshot"));
+            return Err(WaldError::InvalidSnapshot("NaN float in snapshot"));
         }
         Ok(v)
     }
-    fn sum(&mut self) -> Result<NeumaierSum, VilleError> {
+    fn sum(&mut self) -> Result<NeumaierSum, WaldError> {
         Ok(NeumaierSum {
             sum: self.finite_f64()?,
             comp: self.finite_f64()?,
         })
     }
-    fn finish(&self) -> Result<(), VilleError> {
+    fn finish(&self) -> Result<(), WaldError> {
         if self.pos != self.buf.len() {
-            return Err(VilleError::InvalidSnapshot("trailing bytes in snapshot"));
+            return Err(WaldError::InvalidSnapshot("trailing bytes in snapshot"));
         }
         Ok(())
     }
@@ -542,10 +542,10 @@ impl BettorState {
         }
     }
 
-    fn read_from(r: &mut ByteReader<'_>, expected_strategy: Strategy) -> Result<Self, VilleError> {
+    fn read_from(r: &mut ByteReader<'_>, expected_strategy: Strategy) -> Result<Self, WaldError> {
         let tag = r.u8()?;
         if tag != expected_strategy.to_tag() {
-            return Err(VilleError::InvalidSnapshot("bettor strategy mismatch"));
+            return Err(WaldError::InvalidSnapshot("bettor strategy mismatch"));
         }
         match tag {
             0 => Ok(Self::Ons {
@@ -572,7 +572,7 @@ impl BettorState {
                     comp_log_wealth,
                 })))
             }
-            _ => Err(VilleError::InvalidSnapshot("invalid bettor tag")),
+            _ => Err(WaldError::InvalidSnapshot("invalid bettor tag")),
         }
     }
 }
@@ -610,7 +610,7 @@ impl UpperProcess {
         self.bettor.write_to(w);
     }
 
-    fn read_from(r: &mut ByteReader<'_>, strategy: Strategy) -> Result<Self, VilleError> {
+    fn read_from(r: &mut ByteReader<'_>, strategy: Strategy) -> Result<Self, WaldError> {
         Ok(Self {
             mu_0: r.finite_f64()?,
             log_wealth: r.sum()?,
@@ -650,7 +650,7 @@ impl InteriorGridPoint {
         w.bool(self.rejected);
     }
 
-    fn read_from(r: &mut ByteReader<'_>, strategy: Strategy) -> Result<Self, VilleError> {
+    fn read_from(r: &mut ByteReader<'_>, strategy: Strategy) -> Result<Self, WaldError> {
         Ok(Self {
             mu: r.finite_f64()?,
             pos: UpperProcess::read_from(r, strategy)?,
@@ -692,15 +692,15 @@ impl EProcess {
         side: Side,
         strategy: Strategy,
         cs_grid_size: usize,
-    ) -> Result<Self, VilleError> {
+    ) -> Result<Self, WaldError> {
         if !null_mean.is_finite() || null_mean <= 0.0 || null_mean >= 1.0 {
-            return Err(VilleError::InvalidNullMean(null_mean));
+            return Err(WaldError::InvalidNullMean(null_mean));
         }
         if !alpha.is_finite() || alpha <= 0.0 || alpha >= 1.0 {
-            return Err(VilleError::InvalidAlpha(alpha));
+            return Err(WaldError::InvalidAlpha(alpha));
         }
         if cs_grid_size != 0 && !(2..=100_000).contains(&cs_grid_size) {
-            return Err(VilleError::InvalidGridSize(cs_grid_size));
+            return Err(WaldError::InvalidGridSize(cs_grid_size));
         }
 
         let pos_proc = match side {
@@ -887,19 +887,19 @@ impl EProcess {
     }
 
     /// Update the e-process and confidence sequence with a single observation `value in [0, 1]`.
-    pub fn update(&mut self, value: f64) -> Result<AuditStatus, VilleError> {
+    pub fn update(&mut self, value: f64) -> Result<AuditStatus, WaldError> {
         if !value.is_finite() || !(0.0..=1.0).contains(&value) {
-            return Err(VilleError::InvalidObservation(value));
+            return Err(WaldError::InvalidObservation(value));
         }
         self.step_unchecked(value);
         Ok(self.status())
     }
 
     /// Atomically update the e-process with a slice of observations `values` in `[0, 1]`.
-    pub fn update_batch(&mut self, values: &[f64]) -> Result<AuditStatus, VilleError> {
+    pub fn update_batch(&mut self, values: &[f64]) -> Result<AuditStatus, WaldError> {
         for &v in values {
             if !v.is_finite() || !(0.0..=1.0).contains(&v) {
-                return Err(VilleError::InvalidObservation(v));
+                return Err(WaldError::InvalidObservation(v));
             }
         }
         for &v in values {
@@ -909,10 +909,10 @@ impl EProcess {
     }
 
     /// Consume observations sequentially from `values`, halting immediately once `rejected` becomes `true`.
-    pub fn update_until_reject(&mut self, values: &[f64]) -> Result<AuditStatus, VilleError> {
+    pub fn update_until_reject(&mut self, values: &[f64]) -> Result<AuditStatus, WaldError> {
         for &v in values {
             if !v.is_finite() || !(0.0..=1.0).contains(&v) {
-                return Err(VilleError::InvalidObservation(v));
+                return Err(WaldError::InvalidObservation(v));
             }
         }
         for &v in values {
@@ -956,7 +956,7 @@ impl EProcess {
     }
 
     /// Restore an [`EProcess`] from a snapshot created by [`EProcess::to_bytes`].
-    pub fn from_bytes(bytes: &[u8]) -> Result<Self, VilleError> {
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, WaldError> {
         let mut r = ByteReader::new(bytes, SNAP_EPROC)?;
         let null_mean = r.finite_f64()?;
         let alpha = r.finite_f64()?;
@@ -964,13 +964,13 @@ impl EProcess {
         let strategy = Strategy::from_tag(r.u8()?)?;
         let cs_grid_size = r.usize()?;
         if null_mean <= 0.0 || null_mean >= 1.0 {
-            return Err(VilleError::InvalidNullMean(null_mean));
+            return Err(WaldError::InvalidNullMean(null_mean));
         }
         if alpha <= 0.0 || alpha >= 1.0 {
-            return Err(VilleError::InvalidAlpha(alpha));
+            return Err(WaldError::InvalidAlpha(alpha));
         }
         if cs_grid_size != 0 && !(2..=100_000).contains(&cs_grid_size) {
-            return Err(VilleError::InvalidGridSize(cs_grid_size));
+            return Err(WaldError::InvalidGridSize(cs_grid_size));
         }
         let n = r.usize()?;
         let pos_proc = if r.bool()? {
@@ -992,7 +992,7 @@ impl EProcess {
         let fallback_mu = r.finite_f64()?;
         let expected_len = cs_grid_size.saturating_sub(1);
         if active_lo > active_hi || active_hi > expected_len {
-            return Err(VilleError::InvalidSnapshot("invalid active grid bounds"));
+            return Err(WaldError::InvalidSnapshot("invalid active grid bounds"));
         }
         let mut interior_grid = Vec::with_capacity(expected_len);
         for _ in 0..expected_len {
@@ -1041,9 +1041,9 @@ impl TwoSampleEProcess {
         side: Side,
         strategy: Strategy,
         cs_grid_size: usize,
-    ) -> Result<Self, VilleError> {
+    ) -> Result<Self, WaldError> {
         if !null_margin.is_finite() || null_margin <= -1.0 || null_margin >= 1.0 {
-            return Err(VilleError::InvalidNullMargin(null_margin));
+            return Err(WaldError::InvalidNullMargin(null_margin));
         }
         let mapped_null = 0.5 * (1.0 + null_margin);
         let inner = EProcess::new(mapped_null, alpha, side, strategy, cs_grid_size)?;
@@ -1099,12 +1099,12 @@ impl TwoSampleEProcess {
     }
 
     /// Consume one paired rollout `(baseline_a, candidate_b)` in `[0, 1]^2`.
-    pub fn update(&mut self, baseline_a: f64, candidate_b: f64) -> Result<AuditStatus, VilleError> {
+    pub fn update(&mut self, baseline_a: f64, candidate_b: f64) -> Result<AuditStatus, WaldError> {
         if !baseline_a.is_finite() || !(0.0..=1.0).contains(&baseline_a) {
-            return Err(VilleError::InvalidObservation(baseline_a));
+            return Err(WaldError::InvalidObservation(baseline_a));
         }
         if !candidate_b.is_finite() || !(0.0..=1.0).contains(&candidate_b) {
-            return Err(VilleError::InvalidObservation(candidate_b));
+            return Err(WaldError::InvalidObservation(candidate_b));
         }
         let y = (0.5 * (1.0 + (candidate_b - baseline_a))).clamp(0.0, 1.0);
         self.inner.step_unchecked(y);
@@ -1112,13 +1112,13 @@ impl TwoSampleEProcess {
     }
 
     /// Atomically consume a slice of `(baseline_a, candidate_b)` pairs in `[0, 1]^2`.
-    pub fn update_batch(&mut self, pairs: &[(f64, f64)]) -> Result<AuditStatus, VilleError> {
+    pub fn update_batch(&mut self, pairs: &[(f64, f64)]) -> Result<AuditStatus, WaldError> {
         for &(a, b) in pairs {
             if !a.is_finite() || !(0.0..=1.0).contains(&a) {
-                return Err(VilleError::InvalidObservation(a));
+                return Err(WaldError::InvalidObservation(a));
             }
             if !b.is_finite() || !(0.0..=1.0).contains(&b) {
-                return Err(VilleError::InvalidObservation(b));
+                return Err(WaldError::InvalidObservation(b));
             }
         }
         for &(a, b) in pairs {
@@ -1138,15 +1138,15 @@ impl TwoSampleEProcess {
         w.buf
     }
 
-    pub fn from_bytes(bytes: &[u8]) -> Result<Self, VilleError> {
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, WaldError> {
         let mut r = ByteReader::new(bytes, SNAP_TWOSAMP)?;
         let null_margin = r.finite_f64()?;
         if null_margin <= -1.0 || null_margin >= 1.0 {
-            return Err(VilleError::InvalidNullMargin(null_margin));
+            return Err(WaldError::InvalidNullMargin(null_margin));
         }
         let len = r.usize()?;
         if r.pos + len != bytes.len() {
-            return Err(VilleError::InvalidSnapshot("invalid inner length"));
+            return Err(WaldError::InvalidSnapshot("invalid inner length"));
         }
         let inner = EProcess::from_bytes(&bytes[r.pos..r.pos + len])?;
         Ok(Self { null_margin, inner })
@@ -1196,7 +1196,7 @@ impl ResettingUpper {
         self.bettor.write_to(w);
     }
 
-    fn read_from(r: &mut ByteReader<'_>, strategy: Strategy) -> Result<Self, VilleError> {
+    fn read_from(r: &mut ByteReader<'_>, strategy: Strategy) -> Result<Self, WaldError> {
         Ok(Self {
             mu_0: r.finite_f64()?,
             log_wealth: r.finite_f64()?,
@@ -1227,12 +1227,12 @@ impl ResettingEProcess {
         threshold: f64,
         side: Side,
         strategy: Strategy,
-    ) -> Result<Self, VilleError> {
+    ) -> Result<Self, WaldError> {
         if !null_mean.is_finite() || null_mean <= 0.0 || null_mean >= 1.0 {
-            return Err(VilleError::InvalidNullMean(null_mean));
+            return Err(WaldError::InvalidNullMean(null_mean));
         }
         if !threshold.is_finite() || threshold <= 1.0 {
-            return Err(VilleError::InvalidThreshold(threshold));
+            return Err(WaldError::InvalidThreshold(threshold));
         }
 
         let pos = match side {
@@ -1297,9 +1297,9 @@ impl ResettingEProcess {
     }
 
     /// Update the resetting e-detector with a single observation `value in [0, 1]`.
-    pub fn update(&mut self, value: f64) -> Result<DetectorStatus, VilleError> {
+    pub fn update(&mut self, value: f64) -> Result<DetectorStatus, WaldError> {
         if !value.is_finite() || !(0.0..=1.0).contains(&value) {
-            return Err(VilleError::InvalidObservation(value));
+            return Err(WaldError::InvalidObservation(value));
         }
         self.n += 1;
         let lw = match (&mut self.pos, &mut self.neg) {
@@ -1342,17 +1342,17 @@ impl ResettingEProcess {
         w.buf
     }
 
-    pub fn from_bytes(bytes: &[u8]) -> Result<Self, VilleError> {
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, WaldError> {
         let mut r = ByteReader::new(bytes, SNAP_RESET)?;
         let null_mean = r.finite_f64()?;
         let threshold = r.finite_f64()?;
         let side = Side::from_tag(r.u8()?)?;
         let strategy = Strategy::from_tag(r.u8()?)?;
         if null_mean <= 0.0 || null_mean >= 1.0 {
-            return Err(VilleError::InvalidNullMean(null_mean));
+            return Err(WaldError::InvalidNullMean(null_mean));
         }
         if threshold <= 1.0 {
-            return Err(VilleError::InvalidThreshold(threshold));
+            return Err(WaldError::InvalidThreshold(threshold));
         }
         let n = r.usize()?;
         let pos = if r.bool()? {
@@ -1421,7 +1421,7 @@ impl SrUpper {
         self.bettor.write_to(w);
     }
 
-    fn read_from(r: &mut ByteReader<'_>, strategy: Strategy) -> Result<Self, VilleError> {
+    fn read_from(r: &mut ByteReader<'_>, strategy: Strategy) -> Result<Self, WaldError> {
         Ok(Self {
             mu_0: r.finite_f64()?,
             log_r: r.any_f64()?,
@@ -1453,12 +1453,12 @@ impl ShiryaevRobertsDetector {
         threshold: f64,
         side: Side,
         strategy: Strategy,
-    ) -> Result<Self, VilleError> {
+    ) -> Result<Self, WaldError> {
         if !null_mean.is_finite() || null_mean <= 0.0 || null_mean >= 1.0 {
-            return Err(VilleError::InvalidNullMean(null_mean));
+            return Err(WaldError::InvalidNullMean(null_mean));
         }
         if !threshold.is_finite() || threshold <= 1.0 {
-            return Err(VilleError::InvalidThreshold(threshold));
+            return Err(WaldError::InvalidThreshold(threshold));
         }
 
         let pos = match side {
@@ -1523,9 +1523,9 @@ impl ShiryaevRobertsDetector {
     }
 
     /// Update the Shiryaev–Roberts detector with a single observation `value in [0, 1]`.
-    pub fn update(&mut self, value: f64) -> Result<DetectorStatus, VilleError> {
+    pub fn update(&mut self, value: f64) -> Result<DetectorStatus, WaldError> {
         if !value.is_finite() || !(0.0..=1.0).contains(&value) {
-            return Err(VilleError::InvalidObservation(value));
+            return Err(WaldError::InvalidObservation(value));
         }
         self.n += 1;
         let lw = match (&mut self.pos, &mut self.neg) {
@@ -1568,17 +1568,17 @@ impl ShiryaevRobertsDetector {
         w.buf
     }
 
-    pub fn from_bytes(bytes: &[u8]) -> Result<Self, VilleError> {
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, WaldError> {
         let mut r = ByteReader::new(bytes, SNAP_SR)?;
         let null_mean = r.finite_f64()?;
         let threshold = r.finite_f64()?;
         let side = Side::from_tag(r.u8()?)?;
         let strategy = Strategy::from_tag(r.u8()?)?;
         if null_mean <= 0.0 || null_mean >= 1.0 {
-            return Err(VilleError::InvalidNullMean(null_mean));
+            return Err(WaldError::InvalidNullMean(null_mean));
         }
         if threshold <= 1.0 {
-            return Err(VilleError::InvalidThreshold(threshold));
+            return Err(WaldError::InvalidThreshold(threshold));
         }
         let n = r.usize()?;
         let pos = if r.bool()? {
@@ -1614,9 +1614,9 @@ impl ShiryaevRobertsDetector {
 // ---------------------------------------------------------------------------
 /// Select indices of rejected hypotheses at False Discovery Rate `alpha` using the e-BH
 /// procedure (Wang & Ramdas 2022), valid under **arbitrary dependence** among e-values.
-pub fn ebh_discoveries(e_values: &[f64], alpha: f64) -> Result<Vec<usize>, VilleError> {
+pub fn ebh_discoveries(e_values: &[f64], alpha: f64) -> Result<Vec<usize>, WaldError> {
     if !alpha.is_finite() || alpha <= 0.0 || alpha >= 1.0 {
-        return Err(VilleError::InvalidAlpha(alpha));
+        return Err(WaldError::InvalidAlpha(alpha));
     }
     if e_values.is_empty() {
         return Ok(Vec::new());
@@ -1624,7 +1624,7 @@ pub fn ebh_discoveries(e_values: &[f64], alpha: f64) -> Result<Vec<usize>, Ville
     let mut order: Vec<(usize, f64)> = Vec::with_capacity(e_values.len());
     for (idx, &ev) in e_values.iter().enumerate() {
         if !ev.is_finite() || ev < 0.0 {
-            return Err(VilleError::InvalidEValue {
+            return Err(WaldError::InvalidEValue {
                 index: idx,
                 value: ev,
             });

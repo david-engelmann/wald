@@ -5,8 +5,8 @@ import pickle
 from typing import Literal
 import pytest
 
-import ville
-from ville import (
+import wald
+from wald import (
     EProcess,
     ResettingEProcess,
     ShiryaevRobertsDetector,
@@ -266,7 +266,7 @@ def test_boundary_zero_one_streams_and_two_sided_detector() -> None:
 
 
 def test_public_exports() -> None:
-    assert set(ville.__all__) == {
+    assert set(wald.__all__) == {
         "AuditStatus",
         "DetectorStatus",
         "EProcess",

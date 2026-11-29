@@ -1,4 +1,4 @@
-use ville::{EProcess, ResettingEProcess, Side, Strategy};
+use wald::{EProcess, ResettingEProcess, Side, Strategy};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut auditor = EProcess::new(0.15, 0.05, Side::Greater, Strategy::Ons, 200)?;

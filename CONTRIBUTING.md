@@ -1,6 +1,6 @@
-# Contributing to `ville`
+# Contributing to `wald`
 
-Contributions are welcome! `ville` enforces strict $\mathcal{F}_{t-1}$ predictability, log-sum-exp numerical stability, and `#![forbid(unsafe_code)]`.
+Contributions are welcome! `wald` enforces strict $\mathcal{F}_{t-1}$ predictability, log-sum-exp numerical stability, and `#![forbid(unsafe_code)]`.
 
 ## Local Verification Gates
 
@@ -8,7 +8,7 @@ Contributions are welcome! `ville` enforces strict $\mathcal{F}_{t-1}$ predictab
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-./.venv/bin/maturin develop --manifest-path crates/ville-py/Cargo.toml
+./.venv/bin/maturin develop --manifest-path crates/wald-py/Cargo.toml
 ./.venv/bin/pytest tests/
 ./.venv/bin/python benchmarks/bench_early_stopping.py
 ```
@@ -17,4 +17,4 @@ cargo test --workspace
 
 1. Every betting fraction $\lambda_t$ must be strictly $\mathcal{F}_{t-1}$-measurable and bounded in $[0, 0.75 / \mu_0]$.
 2. Never introduce normal/CLT approximations into confidence sequences or stopping thresholds.
-3. Keep `crates/ville` free of `pyo3`, network, and async dependencies.
+3. Keep `crates/wald` free of `pyo3`, network, and async dependencies.

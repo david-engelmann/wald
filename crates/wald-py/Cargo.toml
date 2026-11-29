@@ -1,20 +1,20 @@
 [package]
-name = "ville-py"
+name = "wald-py"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "Python bindings for ville anytime-valid sequential e-processes"
+description = "Python bindings for wald anytime-valid sequential e-processes"
 publish = false
 
 [lib]
-name = "_ville"
+name = "_wald"
 crate-type = ["cdylib"]
 
 [features]
 extension-module = ["pyo3/extension-module"]
 
 [dependencies]
-ville = { path = "../ville" }
+wald = { path = "../wald" }
 pyo3 = { version = "0.24", features = ["abi3-py39"] }

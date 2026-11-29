@@ -3,19 +3,19 @@ use std::str::FromStr;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyBytes;
-use ville::{
+use wald::{
     ebh_discoveries as core_ebh_discoveries, AuditStatus as CoreAuditStatus,
     DetectorStatus as CoreDetectorStatus, EProcess as CoreEProcess,
     ResettingEProcess as CoreResettingEProcess,
     ShiryaevRobertsDetector as CoreShiryaevRobertsDetector, Side, Strategy,
-    TwoSampleEProcess as CoreTwoSampleEProcess, VilleError,
+    TwoSampleEProcess as CoreTwoSampleEProcess, WaldError,
 };
 
-fn to_py_err(err: VilleError) -> PyErr {
+fn to_py_err(err: WaldError) -> PyErr {
     PyValueError::new_err(err.to_string())
 }
 
-#[pyclass(name = "AuditStatus", module = "ville", frozen)]
+#[pyclass(name = "AuditStatus", module = "wald", frozen)]
 #[derive(Debug, Clone)]
 pub struct PyAuditStatus {
     inner: CoreAuditStatus,
@@ -72,7 +72,7 @@ impl PyAuditStatus {
     }
 }
 
-#[pyclass(name = "DetectorStatus", module = "ville", frozen)]
+#[pyclass(name = "DetectorStatus", module = "wald", frozen)]
 #[derive(Debug, Clone)]
 pub struct PyDetectorStatus {
     inner: CoreDetectorStatus,
@@ -118,7 +118,7 @@ impl PyDetectorStatus {
     }
 }
 
-#[pyclass(name = "EProcess", module = "ville")]
+#[pyclass(name = "EProcess", module = "wald")]
 pub struct PyEProcess {
     inner: CoreEProcess,
 }
@@ -224,7 +224,7 @@ impl PyEProcess {
     }
 }
 
-#[pyclass(name = "TwoSampleEProcess", module = "ville")]
+#[pyclass(name = "TwoSampleEProcess", module = "wald")]
 pub struct PyTwoSampleEProcess {
     inner: CoreTwoSampleEProcess,
 }
@@ -322,7 +322,7 @@ impl PyTwoSampleEProcess {
     }
 }
 
-#[pyclass(name = "ResettingEProcess", module = "ville")]
+#[pyclass(name = "ResettingEProcess", module = "wald")]
 pub struct PyResettingEProcess {
     inner: CoreResettingEProcess,
 }
@@ -390,7 +390,7 @@ impl PyResettingEProcess {
     }
 }
 
-#[pyclass(name = "ShiryaevRobertsDetector", module = "ville")]
+#[pyclass(name = "ShiryaevRobertsDetector", module = "wald")]
 pub struct PyShiryaevRobertsDetector {
     inner: CoreShiryaevRobertsDetector,
 }
@@ -467,7 +467,7 @@ fn ebh_discoveries(py: Python<'_>, e_values: Vec<f64>, alpha: f64) -> PyResult<V
 }
 
 #[pymodule]
-fn _ville(m: &Bound<'_, PyModule>) -> PyResult<()> {
+fn _wald(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyAuditStatus>()?;
     m.add_class::<PyDetectorStatus>()?;
     m.add_class::<PyEProcess>()?;

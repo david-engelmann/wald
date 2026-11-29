@@ -1,10 +1,10 @@
 [workspace]
 resolver = "2"
-members = ["crates/ville", "crates/ville-py"]
+members = ["crates/wald", "crates/wald-py"]
 
 [workspace.package]
 version = "0.3.0"
 edition = "2021"
 license = "MIT"
 authors = ["David Engelmann"]
-repository = "https://github.com/david-engelmann/ville"
+repository = "https://github.com/david-engelmann/wald"

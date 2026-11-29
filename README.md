@@ -1,15 +1,15 @@
 <div align="center">
 
-![ville — Anytime-Valid E-Processes & Sequential Auditing](./assets/banner.jpg)
+![wald — Anytime-Valid E-Processes & Sequential Auditing](./assets/banner.jpg)
 
-# ville
+# wald
 
 **Anytime-valid betting supermartingales, nonparametric confidence sequences, and drift detectors for continuous agent evals.**
 
-[![Crates.io](https://img.shields.io/crates/v/ville.svg?style=flat-square&logo=rust)](https://crates.io/crates/ville)
-[![PyPI](https://img.shields.io/pypi/v/ville.svg?style=flat-square&logo=python&logoColor=white)](https://pypi.org/project/ville/)
-[![Python 3.9+](https://img.shields.io/badge/python-3.9%2B%20(abi3)-3776AB?style=flat-square&logo=python&logoColor=white)](https://pypi.org/project/ville/)
-[![unsafe forbidden](https://img.shields.io/badge/unsafe-forbidden-10B981?style=flat-square&logo=rust)](./crates/ville/src/lib.rs)
+[![Crates.io](https://img.shields.io/crates/v/wald.svg?style=flat-square&logo=rust)](https://crates.io/crates/wald)
+[![PyPI](https://img.shields.io/pypi/v/wald.svg?style=flat-square&logo=python&logoColor=white)](https://pypi.org/project/wald/)
+[![Python 3.9+](https://img.shields.io/badge/python-3.9%2B%20(abi3)-3776AB?style=flat-square&logo=python&logoColor=white)](https://pypi.org/project/wald/)
+[![unsafe forbidden](https://img.shields.io/badge/unsafe-forbidden-10B981?style=flat-square&logo=rust)](./crates/wald/src/lib.rs)
 [![License: MIT](https://img.shields.io/badge/license-MIT-06B6D4?style=flat-square)](./LICENSE)
 
 [**Quickstart**](#quickstart) · [**Money Shot & Benchmarks**](#benchmark-41-model-sequential-early-stopping) · [**Mathematical Spec**](#mathematical-specification) · [**API Reference**](#api-reference) · [**Agent Economics Suite**](#the-agent-economics-suite)
@@ -18,21 +18,21 @@
 
 ---
 
-## Why `ville` Exists
+## Why `wald` Exists
 
 Teams evaluating LLM agents and canary deployments face a painful statistical trap:
 - **Fixed-sample evals** (e.g., running $N = 200$ rollouts on every candidate model) burn massive token budgets on obviously broken candidates.
 - **Naive early stopping** (peeking at a $z$-test or $p$-value after every rollout) **shatters Type-I error guarantees**, inflating a nominal $\alpha = 5\%$ false-rejection rate to **26.6%+**.
 
-Named after Jean Ville's (1939) supermartingale inequality, `ville` turns bounded evaluation metrics $X_t \in [0, 1]$ into **nonnegative betting e-processes** ($M_t$). You can inspect `M_t` and its exact confidence sequence `[ci_low, ci_high]` **after every single observation**, stop the instant $M_t \ge 1/\alpha$, slash evaluation sample budgets by **63.6%**, and mathematically guarantee $P_{H_0}(\exists t \ge 1: M_t \ge 1/\alpha) \le \alpha$ with zero Gaussian approximations.
+Built on Ville's (1939) supermartingale inequality, `wald` turns bounded evaluation metrics $X_t \in [0, 1]$ into **nonnegative betting e-processes** ($M_t$). You can inspect `M_t` and its exact confidence sequence `[ci_low, ci_high]` **after every single observation**, stop the instant $M_t \ge 1/\alpha$, slash evaluation sample budgets by **63.6%**, and mathematically guarantee $P_{H_0}(\exists t \ge 1: M_t \ge 1/\alpha) \le \alpha$ with zero Gaussian approximations.
 
-![ville sequential e-process money shot](./assets/money-shot.svg)
+![wald sequential e-process money shot](./assets/money-shot.svg)
 
 ---
 
 ## Live Terminal Session
 
-![ville live terminal session](./assets/demo.svg)
+![wald live terminal session](./assets/demo.svg)
 
 ---
 
@@ -41,15 +41,15 @@ Named after Jean Ville's (1939) supermartingale inequality, `ville` turns bounde
 ### Python (`PyPI` — prebuilt `abi3` wheels)
 
 ```bash
-pip install ville
+pip install wald
 # or with uv:
-uv add ville
+uv add wald
 ```
 
 ### Rust (`crates.io` — zero Python dependencies)
 
 ```bash
-cargo add ville
+cargo add wald
 ```
 
 ---
@@ -59,7 +59,7 @@ cargo add ville
 ### Python
 
 ```python
-from ville import EProcess, ResettingEProcess
+from wald import EProcess, ResettingEProcess
 
 # 1. Anytime-valid sequential hypothesis test & confidence sequence (H0: failure_rate <= 0.15)
 auditor = EProcess(null_mean=0.15, alpha=0.05, side="greater", strategy="ons", cs_grid_size=200)
@@ -79,9 +79,9 @@ det = detector.update(1.0)
 ### Rust
 
 ```rust
-use ville::{EProcess, ResettingEProcess, Side, Strategy};
+use wald::{EProcess, ResettingEProcess, Side, Strategy};
 
-fn main() -> Result<(), ville::VilleError> {
+fn main() -> Result<(), wald::WaldError> {
     let mut auditor = EProcess::new(0.15, 0.05, Side::Greater, Strategy::Ons, 200)?;
     let status = auditor.update_batch(&[0.0, 1.0, 1.0, 0.0, 1.0])?;
     assert!(status.ci_low <= status.ci_high);
@@ -95,7 +95,7 @@ fn main() -> Result<(), ville::VilleError> {
 ### New in v0.3.0: Zero-Allocation SLA Mode (`cs_grid_size=0`)
 
 ```python
-from ville import EProcess
+from wald import EProcess
 
 sla = EProcess(null_mean=0.05, alpha=0.05, side="greater", strategy="ons", cs_grid_size=0)
 st = sla.update_batch([0.0, 1.0, 0.0, 1.0, 1.0])
@@ -103,7 +103,7 @@ print(st.rejected, st.e_value)  # ci_low / ci_high are fixed at 0.0 / 1.0 in thi
 ```
 
 ```rust
-use ville::{EProcess, Side, Strategy};
+use wald::{EProcess, Side, Strategy};
 
 let mut sla = EProcess::new(0.05, 0.05, Side::Greater, Strategy::Ons, 0).unwrap();
 let st = sla.update_batch(&[0.0, 1.0, 0.0, 1.0, 1.0]).unwrap();
@@ -162,13 +162,13 @@ For bounded sequential observations $X_t \in [0, 1]$ testing $H_0: \mathbb{E}[X_
 Reproduce locally with `./.venv/bin/python benchmarks/bench_early_stopping.py`:
 
 ```text
-ville Sequential Early-Stopping Benchmark (41 models x 25 reps, H0: p <= 0.15, alpha = 0.05)
+wald Sequential Early-Stopping Benchmark (41 models x 25 reps, H0: p <= 0.15, alpha = 0.05)
 --------------------------------------------------------------------------------------
 Auditor                   Total Samples  Samples/Sweep    Accuracy    Null FP  p=0.15 FP
 --------------------------------------------------------------------------------------
 Fixed N = 200                    205000         8200.0      91.80%      0.00%      5.00%
 Naive z-peeking                   50210         2008.4      94.34%      4.00%     26.60%
-ville (ONS e-process)             74608         2984.3      87.32%      0.00%      1.40%
+wald (ONS e-process)             74608         2984.3      87.32%      0.00%      1.40%
 --------------------------------------------------------------------------------------
 Sample reduction vs Fixed N=200: 63.61%
 ```
@@ -181,12 +181,12 @@ Sample reduction vs Fixed N=200: 63.61%
 
 ## The Agent Economics Suite
 
-`ville` is part of an eleven-library pure-Rust + Python microeconomic stack for reliable multi-agent systems:
+`wald` is part of an eleven-library pure-Rust + Python microeconomic stack for reliable multi-agent systems:
 
 | Library | Mechanism | Production Problem Solved |
 | :--- | :--- | :--- |
 | [**`assize`**](https://github.com/david-engelmann/assize) | Costly State Verification & Bellman Cascades | Routes noisy inspection tiers & Stackelberg spot audits (`-75.0%` cost vs. static cutoff). |
-| **`ville`** *(this repo)* | Anytime-Valid Betting E-Processes & A/B | Sequential evals, drift detectors & `e-BH` FDR (`-63.6%` samples, valid $\alpha \le 5\%$). |
+| **`wald`** *(this repo)* | Anytime-Valid Betting E-Processes & A/B | Sequential evals, drift detectors & `e-BH` FDR (`-63.6%` samples, valid $\alpha \le 5\%$). |
 | [**`brierbook`**](https://github.com/david-engelmann/brierbook) | Cholesky Correlation LMSR & Truth Serum | Discounts correlated LLM judge clones + small-$N$ RBTS (`82.2%` vs. `63.0%` majority vote). |
 | [**`kantor`**](https://github.com/david-engelmann/kantor) | Picard Min-Cut & Shadow-Price Context Compiler | Exact DAG ancestor closures with KV-cache & spam pricing (`100.3%` util @ `19.0%` cost). |
 | [**`deror`**](https://github.com/david-engelmann/deror) | Karma Clearinghouse, Bundles & Cycle Netting | Non-monetary Gale-Shapley / Walrasian locks & deadlock swaps (`1.0 ep` p99, `0` lockouts). |

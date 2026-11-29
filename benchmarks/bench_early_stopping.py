@@ -1,4 +1,4 @@
-"""Reproducible sequential early-stopping benchmark for `ville`.
+"""Reproducible sequential early-stopping benchmark for `wald`.
 
 Evaluates 41 simulated models with failure rates spanning 8% to 65% against a
 15% maximum tolerable failure threshold (`H_0: p <= 0.15`, `alpha = 0.05`,
@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import math
 import time
-from ville import EProcess
+from wald import EProcess
 
 
 def splitmix64(x: int) -> int:
@@ -61,9 +61,9 @@ def main() -> None:
     peek_correct = 0
     peek_null_rejects = 0
 
-    ville_samples = 0
-    ville_correct = 0
-    ville_null_rejects = 0
+    wald_samples = 0
+    wald_correct = 0
+    wald_null_rejects = 0
 
     lib_s = 0.0
     for is_bad, xs in sweep_streams:
@@ -93,23 +93,23 @@ def main() -> None:
         if not is_bad and rej_peek:
             peek_null_rejects += 1
 
-        # 3. ville anytime-valid ONS e-process with dead-grid pruning & early halt
+        # 3. wald anytime-valid ONS e-process with dead-grid pruning & early halt
         t_lib = time.perf_counter()
         proc = EProcess(null_mean=mu_0, alpha=alpha, side="greater", strategy="ons", cs_grid_size=20)
         st = proc.update_until_reject(xs)
         lib_s += time.perf_counter() - t_lib
-        rej_ville = st.rejected
-        used_ville = st.n if rej_ville else max_n
-        ville_samples += used_ville
-        if rej_ville == is_bad:
-            ville_correct += 1
-        if not is_bad and rej_ville:
-            ville_null_rejects += 1
+        rej_wald = st.rejected
+        used_wald = st.n if rej_wald else max_n
+        wald_samples += used_wald
+        if rej_wald == is_bad:
+            wald_correct += 1
+        if not is_bad and rej_wald:
+            wald_null_rejects += 1
 
     # Boundary Type-I error check directly at p = mu_0 = 0.15 across 1,000 streams of length 200
     fixed_b_fp = 0
     peek_b_fp = 0
-    ville_b_fp = 0
+    wald_b_fp = 0
     for xs in boundary_streams:
         if one_sided_z_reject(sum(xs), max_n, mu_0):
             fixed_b_fp += 1
@@ -124,13 +124,13 @@ def main() -> None:
         rej_b = proc.update_until_reject(xs).rejected
         lib_s += time.perf_counter() - t_lib
         if rej_b:
-            ville_b_fp += 1
+            wald_b_fp += 1
 
     elapsed_ms = lib_s * 1000.0
     wall_ms = (time.perf_counter() - t_wall0) * 1000.0
     total_evals = n_models * n_reps
 
-    print("ville Sequential Early-Stopping Benchmark (41 models x 25 reps, H0: p <= 0.15, alpha = 0.05)")
+    print("wald Sequential Early-Stopping Benchmark (41 models x 25 reps, H0: p <= 0.15, alpha = 0.05)")
     print(f"Runtime: {elapsed_ms:.2f} ms")
     print(f"Wall time: {wall_ms:.2f} ms (incl. baselines & data generation)")
     print("-" * 86)
@@ -155,15 +155,15 @@ def main() -> None:
         f"{100.0 * peek_b_fp / boundary_trials:>9.2f}%"
     )
     print(
-        f"{'ville (ONS e-process)':<24} "
-        f"{ville_samples:>14d} "
-        f"{ville_samples / n_reps:>14.1f} "
-        f"{100.0 * ville_correct / total_evals:>10.2f}% "
-        f"{100.0 * ville_null_rejects / fixed_null_total:>9.2f}% "
-        f"{100.0 * ville_b_fp / boundary_trials:>9.2f}%"
+        f"{'wald (ONS e-process)':<24} "
+        f"{wald_samples:>14d} "
+        f"{wald_samples / n_reps:>14.1f} "
+        f"{100.0 * wald_correct / total_evals:>10.2f}% "
+        f"{100.0 * wald_null_rejects / fixed_null_total:>9.2f}% "
+        f"{100.0 * wald_b_fp / boundary_trials:>9.2f}%"
     )
     print("-" * 86)
-    savings = 100.0 * (1.0 - ville_samples / fixed_samples)
+    savings = 100.0 * (1.0 - wald_samples / fixed_samples)
     print(f"Sample reduction vs Fixed N=200: {savings:.2f}%")
 
 
