@@ -25,22 +25,22 @@ jobs:
       - name: Run Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Build Rustdoc without warnings
-        run: cargo doc --no-deps -p ville
+        run: cargo doc --no-deps -p wald
       - name: Run Rust unit & doc tests
         run: cargo test --workspace
       - name: Run Rust quickstart example
-        run: cargo run -p ville --example quickstart
+        run: cargo run -p wald --example quickstart
       - name: Install Python build, typecheck & test tools
         run: |
           python -m venv .venv
           ./.venv/bin/pip install maturin pytest mypy
       - name: Build release Python extension & sdist
         run: |
-          ./.venv/bin/maturin develop --release --manifest-path crates/ville-py/Cargo.toml
-          ./.venv/bin/maturin sdist --manifest-path crates/ville-py/Cargo.toml --out dist
+          ./.venv/bin/maturin develop --release --manifest-path crates/wald-py/Cargo.toml
+          ./.venv/bin/maturin sdist --manifest-path crates/wald-py/Cargo.toml --out dist
       - name: Verify C-extension .pyi stubs with stubtest & mypy --strict
         run: |
-          ./.venv/bin/python -m mypy.stubtest ville
+          ./.venv/bin/python -m mypy.stubtest wald
           ./.venv/bin/mypy --strict tests/ examples/ benchmarks/
       - name: Run pytest, quickstart & reproducible benchmark
         run: |
