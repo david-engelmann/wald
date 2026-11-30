@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Phase 1 correctness hardening (brief §5, gates G1–G4):
+  `crates/wald/tests/phase1_oracles.rs` (9 tests) checks anytime
+  Type-I error control across 2,000 seeds x 3 strategies x 3
+  sides under the null (Ville bound alpha + 4 Monte Carlo standard
+  errors), confidence-sequence coverage of the true Bernoulli
+  parameter at p in {0.2, 0.5, 0.8}, exact `cs_grid_size`
+  invariance of the wealth path (grid 0/2/17/200), e-BH discoveries
+  against the defining step-up condition with monotonicity in the
+  e-values and in alpha, wealth accounting (log_wealth = ln
+  e_value) with batch/sequential and snapshot/continue
+  equivalence, two-sample identity vs shift behaviour, and a
+  10,000-mutation `from_bytes` fuzz that must never panic. Test
+  counts: **14 Rust** (5 unit + 9 integration), **16 Python**.
+
 ### Changed
 - Renamed from `ville` to `wald` (David's ruling, 2026-11-28): the old
   PyPI name was taken by an unrelated package. Full rename of the repo,

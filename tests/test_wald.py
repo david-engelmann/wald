@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import math
 import pickle
+import random
 from typing import Literal
 import pytest
 
@@ -275,3 +276,46 @@ def test_public_exports() -> None:
         "TwoSampleEProcess",
         "ebh_discoveries",
     }
+
+
+def test_type_i_spot_and_power_python() -> None:
+    # Null stream at exactly mu0: e-value should stay modest.
+    ep = wald.EProcess(0.5, 0.05, "greater", "mixture", 0)
+    rng = random.Random(7)
+    rejected = False
+    for _ in range(200):
+        st = ep.update(1.0 if rng.random() < 0.5 else 0.0)
+        rejected = rejected or st.rejected
+    assert not rejected
+    # Strong alternative: certain rejection well before 500 ones.
+    ep2 = wald.EProcess(0.4, 0.05, "greater", "kelly", 0)
+    st2 = ep2.update_until_reject([1.0] * 500)
+    assert st2.rejected and st2.n < 500
+
+
+def test_ebh_python() -> None:
+    assert wald.ebh_discoveries([100.0, 50.0, 3.0, 1.0, 0.5], 0.05) == [0, 1]
+    assert wald.ebh_discoveries([0.1, 0.2], 0.05) == []
+    assert wald.ebh_discoveries([], 0.05) == []
+
+
+def test_grid_invariance_python() -> None:
+    stream = [1.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0] * 6
+    results = []
+    for grid in (0, 2, 50):
+        ep = wald.EProcess(0.4, 0.05, "two_sided", "ons", grid)
+        st = ep.update_batch(stream)
+        results.append((st.e_value, st.log_wealth, st.rejected))
+    assert results[0] == results[1] == results[2]
+
+
+def test_snapshot_continue_python() -> None:
+    stream = [1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0] * 10
+    whole = wald.EProcess(0.45, 0.05, "two_sided", "mixture", 32)
+    want = whole.update_batch(stream)
+    split = wald.EProcess(0.45, 0.05, "two_sided", "mixture", 32)
+    split.update_batch(stream[:40])
+    restored = wald.EProcess.from_bytes(split.to_bytes())
+    got = restored.update_batch(stream[40:])
+    assert got.e_value == want.e_value
+    assert got.ci_low == want.ci_low and got.ci_high == want.ci_high
