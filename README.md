@@ -1,165 +1,110 @@
 <div align="center">
 
-![wald — Anytime-Valid E-Processes & Sequential Auditing](./assets/banner.jpg)
+![wald, anytime-valid e-processes and sequential auditing](./assets/banner.jpg)
 
 # wald
 
-**Anytime-valid betting supermartingales, nonparametric confidence sequences, and drift detectors for continuous agent evals.**
+wald turns a stream of bounded eval scores into a betting e-process that you can check after every observation, rejecting the null hypothesis when the e-value reaches 1/alpha, with a false-alarm rate that stays at or below alpha no matter when you stop.
 
-[![Crates.io](https://img.shields.io/crates/v/wald.svg?style=flat-square&logo=rust)](https://crates.io/crates/wald)
-[![PyPI](https://img.shields.io/pypi/v/wald.svg?style=flat-square&logo=python&logoColor=white)](https://pypi.org/project/wald/)
-[![Python 3.9+](https://img.shields.io/badge/python-3.9%2B%20(abi3)-3776AB?style=flat-square&logo=python&logoColor=white)](https://pypi.org/project/wald/)
 [![unsafe forbidden](https://img.shields.io/badge/unsafe-forbidden-10B981?style=flat-square&logo=rust)](./crates/wald/src/lib.rs)
 [![License: MIT](https://img.shields.io/badge/license-MIT-06B6D4?style=flat-square)](./LICENSE)
-
-[**Quickstart**](#quickstart) · [**Money Shot & Benchmarks**](#benchmark-41-model-sequential-early-stopping) · [**Mathematical Spec**](#mathematical-specification) · [**API Reference**](#api-reference) · [**Agent Economics Suite**](#the-agent-economics-suite)
 
 </div>
 
 ---
 
-## Why `wald` Exists
+## 30-second run
 
-Teams evaluating LLM agents and canary deployments face a painful statistical trap:
-- **Fixed-sample evals** (e.g., running $N = 200$ rollouts on every candidate model) burn massive token budgets on obviously broken candidates.
-- **Naive early stopping** (peeking at a $z$-test or $p$-value after every rollout) **shatters Type-I error guarantees**, inflating a nominal $\alpha = 5\%$ false-rejection rate to **26.6%+**.
+From a clone, with a Rust toolchain installed:
 
-Built on Ville's (1939) supermartingale inequality, `wald` turns bounded evaluation metrics $X_t \in [0, 1]$ into **nonnegative betting e-processes** ($M_t$). You can inspect `M_t` and its exact confidence sequence `[ci_low, ci_high]` **after every single observation**, stop the instant $M_t \ge 1/\alpha$, slash evaluation sample budgets by **63.6%**, and mathematically guarantee $P_{H_0}(\exists t \ge 1: M_t \ge 1/\alpha) \le \alpha$ with zero Gaussian approximations.
+```bash
+cargo run -p wald --example quickstart
+```
+
+Output:
+
+```text
+t= 1 x=1.0 -> e_value=  1.000 CI=[0.005, 1.000] rejected=false
+t= 2 x=0.0 -> e_value=  0.836 CI=[0.005, 0.995] rejected=false
+t= 3 x=1.0 -> e_value=  1.452 CI=[0.005, 0.995] rejected=false
+t= 4 x=1.0 -> e_value=  3.196 CI=[0.005, 0.995] rejected=false
+t= 5 x=0.0 -> e_value=  2.327 CI=[0.005, 0.995] rejected=false
+t= 6 x=1.0 -> e_value=  5.498 CI=[0.005, 0.995] rejected=false
+t= 7 x=1.0 -> e_value= 14.601 CI=[0.040, 0.995] rejected=false
+t= 8 x=0.0 -> e_value=  9.691 CI=[0.040, 0.995] rejected=false
+t= 9 x=1.0 -> e_value= 26.484 CI=[0.125, 0.995] rejected=true
+t=10 x=1.0 -> e_value= 78.430 CI=[0.190, 0.995] rejected=true
+t=11 x=1.0 -> e_value=248.299 CI=[0.245, 0.995] rejected=true
+t=12 x=1.0 -> e_value=832.306 CI=[0.290, 0.995] rejected=true
+detector n=1 wealth=1.000 alarm=false
+detector n=2 wealth=1.000 alarm=false
+detector n=3 wealth=1.000 alarm=false
+detector n=4 wealth=1.931 alarm=false
+detector n=5 wealth=4.564 alarm=false
+detector n=6 wealth=12.302 alarm=false
+detector n=7 wealth=36.571 alarm=true
+```
+
+The first twelve lines audit a stream of rollout failures (1.0 is a failure) against the null hypothesis that the failure rate is at most 0.15, at alpha 0.05. The e-value is the wealth of a bettor who wins when failures run above 0.15. It first reaches 1/alpha = 20 at t = 9, so the test rejects there, and the 95 percent confidence sequence for the failure rate has narrowed to [0.125, 0.995]. Checking after every observation is allowed and does not inflate the false-alarm rate. The last seven lines run a resetting drift detector on a separate stream. Its statistic stays at 1 through the first failure, climbs from the fourth observation, and raises an alarm at the seventh, when it passes the threshold of 20.
+
+A paired A/B test and e-BH multiple testing:
+
+```bash
+cargo run -p wald --example ab_and_ebh
+```
+
+```text
+pairs= 5 e_value=   2.489 lift CI=[-0.990, 0.990] rejected=false
+pairs=10 e_value=  13.341 lift CI=[-0.140, 0.990] rejected=false
+pairs=15 e_value=  71.501 lift CI=[0.060, 0.990] rejected=true
+e-BH discoveries at alpha 0.05: [0, 2, 4]
+```
 
 ![wald sequential e-process money shot](./assets/money-shot.svg)
-
----
-
-## Live Terminal Session
 
 ![wald live terminal session](./assets/demo.svg)
 
 ---
 
-## Installation
+## Scope
 
-### Python (`PyPI` — prebuilt `abi3` wheels)
+| Surface | What it does | Entry point |
+| :--- | :--- | :--- |
+| One-sample e-process | Tests a bounded mean against `mu_0`, greater, less, or two-sided, and tracks an anytime-valid confidence sequence | `EProcess` |
+| Betting strategies | Online Newton Step, plug-in Kelly, or a 20-bet mixture, all predictable | `Strategy` |
+| Two-sample A/B | Tests the mean paired lift `E[B - A]` against a margin, with a confidence sequence on the lift | `TwoSampleEProcess` |
+| Drift detectors | Resetting CUSUM-style e-detector and Shiryaev-Roberts detector with an alarm threshold | `ResettingEProcess`, `ShiryaevRobertsDetector` |
+| Multiple testing | e-BH false discovery rate control, valid under arbitrary dependence | `ebh_discoveries` |
+| SLA mode | `cs_grid_size = 0` skips the confidence sequence and keeps the same e-value | `EProcess::new` |
+| Snapshots | Binary save and load of live state | `to_bytes`, `from_bytes` |
+| Python bindings | The same API as a PyO3 extension module | `crates/wald-py` |
 
-```bash
-pip install wald
-# or with uv:
-uv add wald
-```
-
-### Rust (`crates.io` — zero Python dependencies)
-
-```bash
-cargo add wald
-```
+| Out of scope | Notes |
+| :--- | :--- |
+| Unbounded metrics | Observations must lie in [0, 1]. Rescale or clip first |
+| Fixed-sample p-values | The library reports e-values and confidence sequences, not p-values |
+| Choosing the null or alpha | Callers set `null_mean`, `alpha`, and detector thresholds |
+| Network, async, or unsafe code | The core crate forbids `unsafe` |
 
 ---
 
-## Quickstart
-
-### Python
-
-```python
-from wald import EProcess, ResettingEProcess
-
-# 1. Anytime-valid sequential hypothesis test & confidence sequence (H0: failure_rate <= 0.15)
-auditor = EProcess(null_mean=0.15, alpha=0.05, side="greater", strategy="ons", cs_grid_size=200)
-
-for rollout_failed in [0.0, 1.0, 1.0, 0.0, 1.0, 1.0, 1.0]:
-    status = auditor.update(rollout_failed)
-    print(f"n={status.n} e={status.e_value:.2f} CS=[{status.ci_low:.3f}, {status.ci_high:.3f}]")
-    if status.rejected:
-        print("Certified regression — halt evaluation early!")
-        break
-
-# 2. Production drift monitor (CUSUM-style resetting e-detector)
-detector = ResettingEProcess(null_mean=0.15, threshold=20.0, side="greater", strategy="ons")
-det = detector.update(1.0)
-```
-
-### Rust
-
-```rust
-use wald::{EProcess, ResettingEProcess, Side, Strategy};
-
-fn main() -> Result<(), wald::WaldError> {
-    let mut auditor = EProcess::new(0.15, 0.05, Side::Greater, Strategy::Ons, 200)?;
-    let status = auditor.update_batch(&[0.0, 1.0, 1.0, 0.0, 1.0])?;
-    assert!(status.ci_low <= status.ci_high);
-
-    let mut detector = ResettingEProcess::new(0.15, 20.0, Side::Greater, Strategy::Ons)?;
-    let _ = detector.update(1.0)?;
-    Ok(())
-}
-```
-
-### New in v0.3.0: Zero-Allocation SLA Mode (`cs_grid_size=0`)
+## Python
 
 ```python
 from wald import EProcess
 
-sla = EProcess(null_mean=0.05, alpha=0.05, side="greater", strategy="ons", cs_grid_size=0)
-st = sla.update_batch([0.0, 1.0, 0.0, 1.0, 1.0])
-print(st.rejected, st.e_value)  # ci_low / ci_high are fixed at 0.0 / 1.0 in this mode
+auditor = EProcess(null_mean=0.15, alpha=0.05, side="greater", strategy="ons", cs_grid_size=200)
+status = auditor.update_batch([1.0, 0.0, 1.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0])
+print(status.n, round(status.e_value, 3), status.rejected)
 ```
 
-```rust
-use wald::{EProcess, Side, Strategy};
-
-let mut sla = EProcess::new(0.05, 0.05, Side::Greater, Strategy::Ons, 0).unwrap();
-let st = sla.update_batch(&[0.0, 1.0, 0.0, 1.0, 1.0]).unwrap();
-assert_eq!((st.ci_low, st.ci_high), (0.0, 1.0));
-```
-
-Use when you only need anytime-valid rejection (`e_value` / `rejected`). It skips allocating and updating the confidence-sequence grid. The e-process wealth is identical to the default mode.
+Building the extension and the Python quickstart are covered in [docs/python-and-benchmark.md](./docs/python-and-benchmark.md).
 
 ---
 
-## Architecture & Sequential Loop
+## Benchmark
 
-```mermaid
-flowchart LR
-    X["Bounded Metric X_t ∈ [0, 1]"] --> BET["Predictable Bettor λ_t ∈ [0, 0.75/μ_0]<br/>(ONS · Plug-in Kelly · LogSumExp Mixture)"]
-    BET --> W["Log-Wealth Update<br/>ln M_t = ln M_{t-1} + ln(1 + λ_t(X_t - μ_0))"]
-    W --> STOP{"max_{s ≤ t} M_s ≥ 1/α?"}
-    STOP -->|"Yes"| REJ["Reject H_0 Anytime<br/>Guaranteed FP ≤ α"]
-    STOP -->|"No"| CS["Invert 201-Point Grid<br/>Exact [ci_low, ci_high]"]
-```
-
----
-
-## Mathematical Specification
-
-For bounded sequential observations $X_t \in [0, 1]$ testing $H_0: \mathbb{E}[X_t \mid \mathcal{F}_{t-1}] \le \mu_0$ (`"greater"`), $\ge \mu_0$ (`"less"`), or $= \mu_0$ (`"two_sided"`):
-
-1. **Upper Betting Supermartingale (`"greater"`):**
-   $$\log M_t = \sum_{s=1}^t \ln\!\big(1 + \lambda_s(X_s - \mu_0)\big), \qquad \lambda_s \in \left[0, \frac{c}{\mu_0}\right], \; c = 0.75$$
-   - **`"ons"` (Online Newton Step):** $z_s = \frac{X_s - \mu_0}{1 + \lambda_s(X_s - \mu_0)}$, $a_s = a_{s-1} + z_s^2$ ($a_0 = 1$), $\lambda_{s+1} = \operatorname{clamp}\!\left(\lambda_s + \frac{2}{2 - \ln 3}\frac{z_s}{a_s},\; 0,\; \frac{c}{\mu_0}\right)$, $\lambda_1 = 0$.
-   - **`"kelly"`:** Predictable empirical Bernstein plug-in Kelly fraction from $\mathcal{F}_{s-1}$ moments, clamped to $[0, c/\mu_0]$.
-   - **`"mixture"`:** Uniform log-sum-exp mixture over $K = 20$ bets $\lambda_j \in (0, c/\mu_0]$.
-2. **Lower & Two-Sided Symmetry:**
-   Lower tests transform $(X'_t, \mu'_0) = (1 - X_t, 1 - \mu_0)$; two-sided tests combine $M_t = 0.5 M_t^+ + 0.5 M_t^-$ in log-space. By Ville's inequality, $P_{H_0}(\exists t \ge 1: M_t \ge 1/\alpha) \le \alpha$.
-3. **Anytime-Valid Confidence Sequence:**
-   Parallel two-sided betting e-processes across $\mu \in \{0, 1/G, \dots, 1\}$ ($G = 200$) yield $\text{ci\_low} = \min\{\mu : M_t(\mu) < 1/\alpha\}$ and $\text{ci\_high} = \max\{\mu : M_t(\mu) < 1/\alpha\}$ with simultaneous coverage $\ge 1 - \alpha$ across all $t \ge 1$.
-4. **CUSUM-Style Resetting E-Detector (`ResettingEProcess`):**
-   $\log W_t = \max(0.0, \log W_{t-1}) + \ln(1 + \lambda_t(X_t - \mu_0))$, signaling an alarm when $W_t \ge \text{threshold}$.
-
----
-
-## API Reference
-
-| Type / Method | Signature | Description |
-| :--- | :--- | :--- |
-| `EProcess` | `(null_mean, alpha=0.05, side="greater", strategy="ons", cs_grid_size=200)` | Anytime-valid e-process auditor & monotonically shrinking intersection confidence sequence tracker (`cs_grid_size=0` disables the confidence sequence; `pickle`-able). |
-| `proc.update` / `update_batch` / `update_until_reject` | `(value[s]) -> AuditStatus` | Consume $X_t \in [0, 1]$ (with dead-grid pruning & GIL release) and return `n`, `e_value`, `log_wealth`, `max_e_value`, `rejected`, `ci_low`, `ci_high`. |
-| `TwoSampleEProcess` | `(null_margin=0.0, alpha=0.05, side="greater", strategy="ons", cs_grid_size=200)` | Anytime-valid sequential A/B test over paired rollouts `(baseline_a, candidate_b)` in $[0, 1]^2$ (`cs_grid_size=0` disables the confidence sequence). |
-| `ResettingEProcess` / `ShiryaevRobertsDetector` | `(null_mean, threshold=..., side="greater", strategy="ons")` | Lorden CUSUM (`threshold=20.0`) and stationary ARL-optimal Shiryaev–Roberts (`threshold=500.0`) drift detectors. |
-| `ebh_discoveries` | `(e_values, alpha=0.05) -> list[int]` | Wang & Ramdas (2022) False Discovery Rate control valid under arbitrary metric dependence. |
-
----
-
-## Benchmark: 41-Model Sequential Early Stopping
-
-Reproduce locally with `./.venv/bin/python benchmarks/bench_early_stopping.py`:
+41 simulated models with failure rates from 8 to 65 percent, 25 seeded replications each, against the null hypothesis that the failure rate is at most 0.15, with a 200-rollout budget per model. Reproduce with `./.venv/bin/python benchmarks/bench_early_stopping.py` after the Python setup. The runtime lines the script also prints are omitted below.
 
 ```text
 wald Sequential Early-Stopping Benchmark (41 models x 25 reps, H0: p <= 0.15, alpha = 0.05)
@@ -168,37 +113,51 @@ Auditor                   Total Samples  Samples/Sweep    Accuracy    Null FP  p
 --------------------------------------------------------------------------------------
 Fixed N = 200                    205000         8200.0      91.80%      0.00%      5.00%
 Naive z-peeking                   50210         2008.4      94.34%      4.00%     26.60%
-wald (ONS e-process)             74608         2984.3      87.32%      0.00%      1.40%
+wald (ONS e-process)              74608         2984.3      87.32%      0.00%      1.40%
 --------------------------------------------------------------------------------------
 Sample reduction vs Fixed N=200: 63.61%
 ```
 
+The p=0.15 FP column is the rejection rate on a boundary null at exactly 0.15. Peeking at a z-test after every rollout rejects that true null 26.60 percent of the time. The e-process rejects it 1.40 percent of the time while using 63.61 percent fewer samples than the fixed budget.
+
 <!-- bench-provenance:start -->
-> **Library time:** median **104.03 ms** (IQR 87.02–141.09 ms) over 5 runs · wall time 883.48 ms · Apple M3 Max · rustc 1.99.1 (58cf8f9c3 2026-10-13) (Homebrew) · Python 3.12.7 · outcome lines verified identical across all runs · [raw results](./benchmarks/results/latest.json)
+> **Library time:** median **104.03 ms** (IQR 87.02 to 141.09 ms) over 5 runs · wall time 883.48 ms · Apple M3 Max · rustc 1.99.1 (58cf8f9c3 2026-10-13) (Homebrew) · Python 3.12.7 · outcome lines verified identical across all runs · [raw results](./benchmarks/results/latest.json)
 <!-- bench-provenance:end -->
 
 ---
 
-## The Agent Economics Suite
+## Sibling libraries
 
-`wald` is part of an eleven-library pure-Rust + Python microeconomic stack for reliable multi-agent systems:
+Each library implements one mechanism for one decision an agent system makes repeatedly.
 
-| Library | Mechanism | Production Problem Solved |
-| :--- | :--- | :--- |
-| [**`assize`**](https://github.com/david-engelmann/assize) | Costly State Verification & Bellman Cascades | Routes noisy inspection tiers & Stackelberg spot audits (`-75.0%` cost vs. static cutoff). |
-| **`wald`** *(this repo)* | Anytime-Valid Betting E-Processes & A/B | Sequential evals, drift detectors & `e-BH` FDR (`-63.6%` samples, valid $\alpha \le 5\%$). |
-| [**`brierbook`**](https://github.com/david-engelmann/brierbook) | Cholesky Correlation LMSR & Truth Serum | Discounts correlated LLM judge clones + small-$N$ RBTS (`82.2%` vs. `63.0%` majority vote). |
-| [**`kantor`**](https://github.com/david-engelmann/kantor) | Picard Min-Cut & Shadow-Price Context Compiler | Exact DAG ancestor closures with KV-cache & spam pricing (`100.3%` util @ `19.0%` cost). |
-| [**`deror`**](https://github.com/david-engelmann/deror) | Karma Clearinghouse, Bundles & Cycle Netting | Non-monetary Gale-Shapley / Walrasian locks & deadlock swaps (`1.0 ep` p99, `0` lockouts). |
-| [**`pigou`**](https://github.com/david-engelmann/pigou) | EIP-1559 Congestion Tolls & Naor Admission | Multi-resource token base-fees & queue tolls (`0` HTTP 429 storms, live `kantor` $\lambda_t$). |
-| [**`weitzman`**](https://github.com/david-engelmann/weitzman) | Pandora's Box Optimal Sequential Search | Exact reservation-price Best-of-$N$ & DAG probing (`>55%` compute saved vs. fixed Best-of-$N$). |
-| [**`myerson`**](https://github.com/david-engelmann/myerson) | Counterfactual DAG Shapley & Agent Pruning | Order-ideal Harsanyi attribution, synergy matrices & deadweight subagent pruning. |
-| [**`vickrey`**](https://github.com/david-engelmann/vickrey) | Second-Score Auctions, VCG & Escrows | Multi-attribute subagent procurement & Holmström–Laffont anti-shirking bonds. |
-| [**`kamenica`**](https://github.com/david-engelmann/kamenica) | Rational Inattention & Persuasion Auditing | Blahut–Arimoto telemetry compression & selective-disclosure sycophancy detection. |
-| [**`walras`**](https://github.com/david-engelmann/walras) | Fisher DRF & Arrow–Debreu General Equilibrium | Multi-resource Eisenberg–Gale / Leontief DRF shadow prices & 11-crate full-stack clearing. |
+| Library | Mechanism |
+| :--- | :--- |
+| [`chow`](https://github.com/david-engelmann/chow) | Costly state verification and spot-audit scheduling |
+| `wald` (this repo) | Anytime-valid betting e-processes, confidence sequences, and drift detectors |
+| [`brierbook`](https://github.com/david-engelmann/brierbook) | Correlation-discounted judge markets and Bayesian Truth Serum |
+| [`kantor`](https://github.com/david-engelmann/kantor) | Shadow-priced, dependency-closed context compilation |
+| [`deror`](https://github.com/david-engelmann/deror) | Non-monetary karma clearinghouse, matching, and deadlock netting |
+| [`pigou`](https://github.com/david-engelmann/pigou) | Congestion tolls and queue admission pricing |
+| [`weitzman`](https://github.com/david-engelmann/weitzman) | Pandora's Box reservation prices and sequential search |
+| [`harsanyi`](https://github.com/david-engelmann/harsanyi) | Counterfactual Shapley credit attribution and step pruning |
+| [`vickrey`](https://github.com/david-engelmann/vickrey) | Second-score procurement auctions, VCG, and escrows |
+| [`kamenica`](https://github.com/david-engelmann/kamenica) | Rational inattention compression and persuasion auditing |
+| [`walras`](https://github.com/david-engelmann/walras) | Fisher and Arrow-Debreu general equilibrium clearing |
+| [`scalepan`](https://github.com/david-engelmann/scalepan) | Benchmarks the libraries above against each other on shared scenarios |
+
+---
+
+## Documentation
+
+- [docs/README.md](./docs/README.md) is the index.
+- [docs/e-processes.md](./docs/e-processes.md) covers the one-sample and two-sample tests, strategies, confidence sequences, and SLA mode.
+- [docs/detectors-and-ebh.md](./docs/detectors-and-ebh.md) covers the drift detectors and e-BH.
+- [docs/math.md](./docs/math.md) holds the mathematical specification.
+- [docs/python-and-benchmark.md](./docs/python-and-benchmark.md) covers the Python setup and how to reproduce the benchmark.
+- [CHANGELOG.md](./CHANGELOG.md), [CONTRIBUTING.md](./CONTRIBUTING.md), and [SECURITY.md](./SECURITY.md).
 
 ---
 
 ## License
 
-MIT License — Copyright (c) 2026 David Engelmann. See [LICENSE](./LICENSE).
+MIT. Copyright (c) 2026 David Engelmann. See [LICENSE](./LICENSE).
