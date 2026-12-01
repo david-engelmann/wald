@@ -4,9 +4,9 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyBytes;
 use wald::{
-    ebh_discoveries as core_ebh_discoveries, AuditStatus as CoreAuditStatus,
-    DetectorStatus as CoreDetectorStatus, EProcess as CoreEProcess,
-    ResettingEProcess as CoreResettingEProcess,
+    ebh_discoveries as core_ebh_discoveries, merge_e_values as core_merge_e_values,
+    AuditStatus as CoreAuditStatus, DetectorStatus as CoreDetectorStatus, EProcess as CoreEProcess,
+    LazyEProcess as CoreLazyEProcess, MergeRule, ResettingEProcess as CoreResettingEProcess,
     ShiryaevRobertsDetector as CoreShiryaevRobertsDetector, Side, Strategy,
     TwoSampleEProcess as CoreTwoSampleEProcess, WaldError,
 };
@@ -214,6 +214,109 @@ impl PyEProcess {
     #[staticmethod]
     fn from_bytes(data: &[u8]) -> PyResult<Self> {
         let inner = CoreEProcess::from_bytes(data).map_err(to_py_err)?;
+        Ok(Self { inner })
+    }
+
+    fn __reduce__<'py>(&self, py: Python<'py>) -> PyResult<(PyObject, (Bound<'py, PyBytes>,))> {
+        let cls = py.get_type::<Self>();
+        let from_bytes = cls.getattr("from_bytes")?.unbind();
+        Ok((from_bytes, (self.to_bytes(py),)))
+    }
+}
+
+#[pyclass(name = "LazyEProcess", module = "wald")]
+pub struct PyLazyEProcess {
+    inner: CoreLazyEProcess,
+}
+
+#[pymethods]
+impl PyLazyEProcess {
+    #[new]
+    #[pyo3(signature = (null_mean, alpha=0.05, side="greater", strategy="ons", cs_grid_size=200))]
+    fn new(
+        null_mean: f64,
+        alpha: f64,
+        side: &str,
+        strategy: &str,
+        cs_grid_size: usize,
+    ) -> PyResult<Self> {
+        let parsed_side = Side::from_str(side).map_err(to_py_err)?;
+        let parsed_strategy = Strategy::from_str(strategy).map_err(to_py_err)?;
+        let inner =
+            CoreLazyEProcess::new(null_mean, alpha, parsed_side, parsed_strategy, cs_grid_size)
+                .map_err(to_py_err)?;
+        Ok(Self { inner })
+    }
+
+    #[getter]
+    fn null_mean(&self) -> f64 {
+        self.inner.null_mean()
+    }
+
+    #[getter]
+    fn alpha(&self) -> f64 {
+        self.inner.alpha()
+    }
+
+    #[getter]
+    fn side(&self) -> &'static str {
+        self.inner.side().as_str()
+    }
+
+    #[getter]
+    fn strategy(&self) -> &'static str {
+        self.inner.strategy().as_str()
+    }
+
+    #[getter]
+    fn cs_grid_size(&self) -> usize {
+        self.inner.cs_grid_size()
+    }
+
+    #[getter]
+    fn n(&self) -> usize {
+        self.inner.n()
+    }
+
+    #[getter]
+    fn is_rejected(&self) -> bool {
+        self.inner.is_rejected()
+    }
+
+    #[getter]
+    fn pending_observations(&self) -> usize {
+        self.inner.pending_observations()
+    }
+
+    fn status(&mut self) -> PyAuditStatus {
+        PyAuditStatus {
+            inner: self.inner.status(),
+        }
+    }
+
+    fn ci(&mut self) -> (f64, f64) {
+        self.inner.ci()
+    }
+
+    fn update(&mut self, value: f64) -> PyResult<()> {
+        self.inner.update(value).map_err(to_py_err)
+    }
+
+    fn update_batch(&mut self, values: Vec<f64>) -> PyResult<()> {
+        self.inner.update_batch(&values).map_err(to_py_err)
+    }
+
+    fn update_until_reject(&mut self, values: Vec<f64>) -> PyResult<()> {
+        self.inner.update_until_reject(&values).map_err(to_py_err)
+    }
+
+    fn to_bytes<'py>(&self, py: Python<'py>) -> Bound<'py, PyBytes> {
+        PyBytes::new(py, &self.inner.to_bytes())
+    }
+
+    #[staticmethod]
+    fn from_bytes(data: &[u8]) -> PyResult<Self> {
+        let inner = CoreLazyEProcess::from_bytes(data).map_err(to_py_err)?;
         Ok(Self { inner })
     }
 
@@ -466,14 +569,24 @@ fn ebh_discoveries(py: Python<'_>, e_values: Vec<f64>, alpha: f64) -> PyResult<V
         .map_err(to_py_err)
 }
 
+#[pyfunction]
+#[pyo3(signature = (e_values, rule="average"))]
+fn merge_e_values(py: Python<'_>, e_values: Vec<f64>, rule: &str) -> PyResult<f64> {
+    let parsed = MergeRule::from_str(rule).map_err(to_py_err)?;
+    py.allow_threads(|| core_merge_e_values(&e_values, parsed))
+        .map_err(to_py_err)
+}
+
 #[pymodule]
 fn _wald(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyAuditStatus>()?;
     m.add_class::<PyDetectorStatus>()?;
     m.add_class::<PyEProcess>()?;
+    m.add_class::<PyLazyEProcess>()?;
     m.add_class::<PyTwoSampleEProcess>()?;
     m.add_class::<PyResettingEProcess>()?;
     m.add_class::<PyShiryaevRobertsDetector>()?;
     m.add_function(wrap_pyfunction!(ebh_discoveries, m)?)?;
+    m.add_function(wrap_pyfunction!(merge_e_values, m)?)?;
     Ok(())
 }

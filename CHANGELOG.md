@@ -31,6 +31,58 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   unchanged. Binary snapshot magic bytes are unchanged, so
   `from_bytes` snapshots remain compatible.
 
+## [0.4.0] - 2026-11-30
+
+### Added
+- `merge_e_values(e_values, rule)` with the new `MergeRule` enum
+  (`"average"` / `"product"`). The arithmetic average is a valid
+  e-value under arbitrary dependence between the inputs (Vovk and
+  Wang) and is computed overflow-safely, so inputs whose sum would
+  overflow f64 still return their representable mean instead of
+  NaN; the product is valid under independence and is computed in
+  log space, returning `f64::INFINITY` when the true product exceeds
+  the f64 range. Empty input is the new `WaldError::EmptyEValues`;
+  negative or non-finite entries reuse `InvalidEValue` with the
+  offending index; an unknown rule string is the new
+  `InvalidMergeRule`.
+- `LazyEProcess`: the `EProcess` auditor with on-demand confidence
+  sequence evaluation. Updates advance only the null e-process in
+  O(1) and buffer observations; `status()` and `ci()` fold the
+  buffer into the interior grid through the identical update the
+  eager process runs per observation, so the reported interval is
+  bit-identical to the eager interval for the same stream.
+  `pending_observations` exposes the buffered count. Snapshots
+  (new magic `VLL2`) persist the unfolded buffer, and restore
+  validates the pending count and every buffered value's range.
+- Oracles (`crates/wald/tests/phase2_merge_lazy.rs`, 10 tests):
+  exact merge values and error indexing; average-merge validity
+  under strong dependence (four processes over one shared stream,
+  Ville bound with a 4-standard-error Monte Carlo margin);
+  product-merge validity under independence; an exact
+  counterexample proving the product is not an e-value under
+  dependence (a fair-coin e-value copied and self-merged has
+  product expectation exactly 1.25); lazy/eager status equality
+  asserted field by field across strategies, sides, and grid sizes
+  with interleaved folds; snapshot round-trip mid-buffer with a
+  2,000-mutation no-panic sweep; validation and grid-0 behaviour;
+  overflow-safe averaging at the f64 edge; a 10,000-mutation sweep
+  that also exercises every restored snapshot; and serde-restore
+  invariant enforcement. Test counts: **24 Rust** (5 unit + 19
+  integration, plus 1 doc test), **19 Python**.
+- Restore hardening (all snapshot types): binary restore now
+  range-checks every betting process's candidate mean, and serde
+  restore for `EProcess` and `LazyEProcess` runs through validating
+  conversions that enforce the binary path's invariants plus the
+  lazy split's joint ones (the inner process carries no grid, the
+  buffer never exceeds the observations consumed). Previously a
+  crafted restore could panic on first use or report an interval
+  outside [0, 1].
+- Benchmark: `bench_early_stopping.py` gains a lazy leg (20,000
+  observations, grid 500) reporting eager update time, lazy update
+  time, and the one-time fold time, asserting identical intervals.
+  The headline result reproduces exactly (74,608 samples, 63.61%
+  reduction vs Fixed N = 200).
+
 ## [0.3.0] - 2026-11-28
 
 ### Added

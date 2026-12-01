@@ -35,6 +35,7 @@ use thiserror::Error;
 const BET_CAP_C: f64 = 0.75;
 const MIXTURE_K: usize = 20;
 const SNAP_EPROC: &[u8; 4] = b"VLE2";
+const SNAP_LAZY: &[u8; 4] = b"VLL2";
 const SNAP_RESET: &[u8; 4] = b"VLR2";
 const SNAP_SR: &[u8; 4] = b"VLS2";
 const SNAP_TWOSAMP: &[u8; 4] = b"VLT2";
@@ -60,6 +61,10 @@ pub enum WaldError {
     InvalidObservation(f64),
     #[error("invalid e-value at index {index}: {value} (must be finite and >= 0)")]
     InvalidEValue { index: usize, value: f64 },
+    #[error("invalid merge rule: '{0}' (expected 'average' or 'product')")]
+    InvalidMergeRule(String),
+    #[error("cannot merge an empty set of e-values")]
+    EmptyEValues,
     #[error("invalid or corrupted binary snapshot: {0}")]
     InvalidSnapshot(&'static str),
 }
@@ -163,6 +168,43 @@ impl FromStr for Strategy {
             "kelly" => Ok(Self::Kelly),
             "mixture" => Ok(Self::Mixture),
             other => Err(WaldError::InvalidStrategy(other.to_owned())),
+        }
+    }
+}
+
+/// Rule for merging a set of e-values into a single e-value
+/// ([`merge_e_values`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MergeRule {
+    /// Arithmetic mean: a valid e-value under arbitrary dependence
+    /// between the merged e-values (Vovk & Wang, 2021).
+    Average,
+    /// Product: a valid e-value when the merged e-values are
+    /// independent (more generally, when they form a test martingale
+    /// in sequence). Under dependence the product can overstate the
+    /// evidence; use [`MergeRule::Average`] when in doubt.
+    Product,
+}
+
+impl MergeRule {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Average => "average",
+            Self::Product => "product",
+        }
+    }
+}
+
+impl FromStr for MergeRule {
+    type Err = WaldError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "average" => Ok(Self::Average),
+            "product" => Ok(Self::Product),
+            other => Err(WaldError::InvalidMergeRule(other.to_owned())),
         }
     }
 }
@@ -295,6 +337,10 @@ impl ByteWriter {
         self.f64(s.sum);
         self.f64(s.comp);
     }
+    fn bytes(&mut self, b: &[u8]) {
+        self.usize(b.len());
+        self.buf.extend_from_slice(b);
+    }
 }
 
 struct ByteReader<'a> {
@@ -358,6 +404,15 @@ impl<'a> ByteReader<'a> {
             sum: self.finite_f64()?,
             comp: self.finite_f64()?,
         })
+    }
+    fn bytes(&mut self) -> Result<&'a [u8], WaldError> {
+        let len = self.usize()?;
+        if self.pos + len > self.buf.len() {
+            return Err(WaldError::InvalidSnapshot("unexpected EOF reading blob"));
+        }
+        let out = &self.buf[self.pos..self.pos + len];
+        self.pos += len;
+        Ok(out)
     }
     fn finish(&self) -> Result<(), WaldError> {
         if self.pos != self.buf.len() {
@@ -611,8 +666,15 @@ impl UpperProcess {
     }
 
     fn read_from(r: &mut ByteReader<'_>, strategy: Strategy) -> Result<Self, WaldError> {
+        let mu_0 = r.finite_f64()?;
+        if mu_0 <= 0.0 || mu_0 >= 1.0 {
+            // A crafted snapshot with mu_0 outside (0, 1) would
+            // otherwise restore fine and panic on first use, when
+            // the bettor clamps against BET_CAP_C / mu_0.
+            return Err(WaldError::InvalidSnapshot("candidate mean out of range"));
+        }
         Ok(Self {
-            mu_0: r.finite_f64()?,
+            mu_0,
             log_wealth: r.sum()?,
             bettor: BettorState::read_from(r, strategy)?,
         })
@@ -661,9 +723,107 @@ impl InteriorGridPoint {
     }
 }
 
+/// Build the confidence sequence's interior grid of candidate means
+/// for `cs_grid_size` (empty when the sequence is disabled).
+fn build_interior_grid(cs_grid_size: usize, strategy: Strategy) -> Vec<InteriorGridPoint> {
+    let mut interior_grid = Vec::with_capacity(cs_grid_size.saturating_sub(1));
+    if cs_grid_size >= 2 {
+        for g in 1..cs_grid_size {
+            let mu = (g as f64) / (cs_grid_size as f64);
+            interior_grid.push(InteriorGridPoint {
+                mu,
+                pos: UpperProcess::new(mu, strategy),
+                neg: UpperProcess::new(1.0 - mu, strategy),
+                max_log_wealth: 0.0,
+                rejected: false,
+            });
+        }
+    }
+    interior_grid
+}
+
+/// Advance the interior grid by one observation: update surviving
+/// candidate means inside `[active_lo, active_hi)`, track the
+/// least-rejected mean as the fallback, and shrink the active window
+/// past rejected endpoints. Shared by the eager [`EProcess`] (per
+/// observation) and [`LazyEProcess`] (per buffered observation at
+/// fold time) so the two can never drift apart.
+fn grid_advance(
+    grid: &mut [InteriorGridPoint],
+    active_lo: &mut usize,
+    active_hi: &mut usize,
+    fallback_mu: &mut f64,
+    value: f64,
+    log_threshold: f64,
+) {
+    if *active_lo < *active_hi {
+        let mut min_lw = f64::INFINITY;
+        let mut min_mu = *fallback_mu;
+        for gp in &mut grid[*active_lo..*active_hi] {
+            if !gp.rejected {
+                gp.update(value, log_threshold);
+                if gp.max_log_wealth < min_lw {
+                    min_lw = gp.max_log_wealth;
+                    min_mu = gp.mu;
+                }
+            }
+        }
+        if min_lw.is_finite() {
+            *fallback_mu = min_mu;
+        }
+        while *active_lo < *active_hi && grid[*active_lo].rejected {
+            *active_lo += 1;
+        }
+        while *active_hi > *active_lo && grid[*active_hi - 1].rejected {
+            *active_hi -= 1;
+        }
+    }
+}
+
+/// Extract the confidence interval from grid state: the surviving
+/// window's endpoints, extended to 0 or 1 while those boundary
+/// points are unrejected, or the fallback point when the window is
+/// empty.
+fn grid_ci(
+    grid: &[InteriorGridPoint],
+    active_lo: usize,
+    active_hi: usize,
+    fallback_mu: f64,
+    zero_rejected: bool,
+    one_rejected: bool,
+    cs_grid_size: usize,
+) -> (f64, f64) {
+    if cs_grid_size == 0 {
+        return (0.0, 1.0);
+    }
+    let mut low: Option<f64> = None;
+    let mut high: Option<f64> = None;
+    if !zero_rejected {
+        low = Some(0.0);
+        high = Some(0.0);
+    }
+    if active_lo < active_hi {
+        if low.is_none() {
+            low = Some(grid[active_lo].mu);
+        }
+        high = Some(grid[active_hi - 1].mu);
+    }
+    if !one_rejected {
+        if low.is_none() {
+            low = Some(1.0);
+        }
+        high = Some(1.0);
+    }
+    match (low, high) {
+        (Some(l), Some(h)) => (l, h),
+        _ => (fallback_mu, fallback_mu),
+    }
+}
+
 /// Anytime-valid sequential e-process auditor and monotonically shrinking intersection
 /// confidence sequence tracker (`C_t = {mu : max_{s <= t} M_s(mu) < 1 / alpha}`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(try_from = "EProcessSnapshot")]
 pub struct EProcess {
     null_mean: f64,
     alpha: f64,
@@ -682,6 +842,111 @@ pub struct EProcess {
     active_hi: usize,
     fallback_mu: f64,
     interior_grid: Vec<InteriorGridPoint>,
+}
+
+/// Deserialization shadow for [`EProcess`]: mirrors its fields so
+/// the `TryFrom` conversion can enforce the same invariants as
+/// [`EProcess::from_bytes`] on serde restores (parameter ranges,
+/// grid length against `cs_grid_size`, active-window bounds,
+/// side/process presence agreement, fallback inside [0, 1]).
+/// Without it, a crafted payload could restore a state whose first
+/// `status()` indexes outside the grid or reports an interval
+/// outside [0, 1].
+#[derive(Deserialize)]
+struct EProcessSnapshot {
+    null_mean: f64,
+    alpha: f64,
+    // Present in the serialized form; the conversion recomputes it.
+    #[allow(dead_code)]
+    log_threshold: f64,
+    side: Side,
+    strategy: Strategy,
+    cs_grid_size: usize,
+    n: usize,
+    pos_proc: Option<UpperProcess>,
+    neg_proc: Option<UpperProcess>,
+    log_wealth: f64,
+    max_log_wealth: f64,
+    zero_rejected: bool,
+    one_rejected: bool,
+    active_lo: usize,
+    active_hi: usize,
+    fallback_mu: f64,
+    interior_grid: Vec<InteriorGridPoint>,
+}
+
+impl TryFrom<EProcessSnapshot> for EProcess {
+    type Error = WaldError;
+
+    fn try_from(s: EProcessSnapshot) -> Result<Self, WaldError> {
+        if !s.null_mean.is_finite() || s.null_mean <= 0.0 || s.null_mean >= 1.0 {
+            return Err(WaldError::InvalidNullMean(s.null_mean));
+        }
+        if !s.alpha.is_finite() || s.alpha <= 0.0 || s.alpha >= 1.0 {
+            return Err(WaldError::InvalidAlpha(s.alpha));
+        }
+        if s.cs_grid_size != 0 && !(2..=100_000).contains(&s.cs_grid_size) {
+            return Err(WaldError::InvalidGridSize(s.cs_grid_size));
+        }
+        let presence_ok = match s.side {
+            Side::Greater => s.pos_proc.is_some() && s.neg_proc.is_none(),
+            Side::Less => s.pos_proc.is_none() && s.neg_proc.is_some(),
+            Side::TwoSided => s.pos_proc.is_some() && s.neg_proc.is_some(),
+        };
+        if !presence_ok {
+            return Err(WaldError::InvalidSnapshot("side/process presence mismatch"));
+        }
+        if s.interior_grid.len() != s.cs_grid_size.saturating_sub(1) {
+            return Err(WaldError::InvalidSnapshot(
+                "grid length does not match cs_grid_size",
+            ));
+        }
+        if s.active_lo > s.active_hi || s.active_hi > s.interior_grid.len() {
+            return Err(WaldError::InvalidSnapshot("invalid active grid bounds"));
+        }
+        if !s.fallback_mu.is_finite() || !(0.0..=1.0).contains(&s.fallback_mu) {
+            return Err(WaldError::InvalidSnapshot("fallback mean out of range"));
+        }
+        if !s.log_wealth.is_finite() || !s.max_log_wealth.is_finite() {
+            return Err(WaldError::InvalidSnapshot("non-finite wealth in snapshot"));
+        }
+        // Every betting process's candidate mean must lie in (0, 1):
+        // an out-of-range mu_0 makes the bettor's first clamp panic.
+        let mut procs_ok = true;
+        if let Some(p) = &s.pos_proc {
+            procs_ok &= p.mu_0 > 0.0 && p.mu_0 < 1.0;
+        }
+        if let Some(p) = &s.neg_proc {
+            procs_ok &= p.mu_0 > 0.0 && p.mu_0 < 1.0;
+        }
+        for gp in &s.interior_grid {
+            procs_ok &= gp.mu > 0.0 && gp.mu < 1.0;
+            procs_ok &= gp.pos.mu_0 > 0.0 && gp.pos.mu_0 < 1.0;
+            procs_ok &= gp.neg.mu_0 > 0.0 && gp.neg.mu_0 < 1.0;
+        }
+        if !procs_ok {
+            return Err(WaldError::InvalidSnapshot("candidate mean out of range"));
+        }
+        Ok(Self {
+            null_mean: s.null_mean,
+            alpha: s.alpha,
+            log_threshold: -s.alpha.ln(),
+            side: s.side,
+            strategy: s.strategy,
+            cs_grid_size: s.cs_grid_size,
+            n: s.n,
+            pos_proc: s.pos_proc,
+            neg_proc: s.neg_proc,
+            log_wealth: s.log_wealth,
+            max_log_wealth: s.max_log_wealth,
+            zero_rejected: s.zero_rejected,
+            one_rejected: s.one_rejected,
+            active_lo: s.active_lo,
+            active_hi: s.active_hi,
+            fallback_mu: s.fallback_mu,
+            interior_grid: s.interior_grid,
+        })
+    }
 }
 
 impl EProcess {
@@ -712,19 +977,7 @@ impl EProcess {
             Side::Greater => None,
         };
 
-        let mut interior_grid = Vec::with_capacity(cs_grid_size.saturating_sub(1));
-        if cs_grid_size >= 2 {
-            for g in 1..cs_grid_size {
-                let mu = (g as f64) / (cs_grid_size as f64);
-                interior_grid.push(InteriorGridPoint {
-                    mu,
-                    pos: UpperProcess::new(mu, strategy),
-                    neg: UpperProcess::new(1.0 - mu, strategy),
-                    max_log_wealth: 0.0,
-                    rejected: false,
-                });
-            }
-        }
+        let interior_grid = build_interior_grid(cs_grid_size, strategy);
         let active_hi = interior_grid.len(); // exclusive upper bound
 
         Ok(Self {
@@ -816,64 +1069,28 @@ impl EProcess {
 
         // Only update surviving candidate means inside [active_lo, active_hi).
         let thresh = self.log_threshold;
-        if self.active_lo < self.active_hi {
-            let mut min_lw = f64::INFINITY;
-            let mut min_mu = self.fallback_mu;
-            for gp in &mut self.interior_grid[self.active_lo..self.active_hi] {
-                if !gp.rejected {
-                    gp.update(value, thresh);
-                    if gp.max_log_wealth < min_lw {
-                        min_lw = gp.max_log_wealth;
-                        min_mu = gp.mu;
-                    }
-                }
-            }
-            if min_lw.is_finite() {
-                self.fallback_mu = min_mu;
-            }
-            while self.active_lo < self.active_hi && self.interior_grid[self.active_lo].rejected {
-                self.active_lo += 1;
-            }
-            while self.active_hi > self.active_lo && self.interior_grid[self.active_hi - 1].rejected
-            {
-                self.active_hi -= 1;
-            }
-        }
+        grid_advance(
+            &mut self.interior_grid,
+            &mut self.active_lo,
+            &mut self.active_hi,
+            &mut self.fallback_mu,
+            value,
+            thresh,
+        );
     }
 
     /// Return the current [`AuditStatus`] without consuming a new observation.
     #[must_use]
     pub fn status(&self) -> AuditStatus {
-        let (ci_low, ci_high) = if self.cs_grid_size == 0 {
-            (0.0, 1.0)
-        } else {
-            let mut low: Option<f64> = None;
-            let mut high: Option<f64> = None;
-
-            if !self.zero_rejected {
-                low = Some(0.0);
-                high = Some(0.0);
-            }
-
-            if self.active_lo < self.active_hi {
-                if low.is_none() {
-                    low = Some(self.interior_grid[self.active_lo].mu);
-                }
-                high = Some(self.interior_grid[self.active_hi - 1].mu);
-            }
-
-            if !self.one_rejected {
-                if low.is_none() {
-                    low = Some(1.0);
-                }
-                high = Some(1.0);
-            }
-
-            match (low, high) {
-                (Some(l), Some(h)) => (l, h),
-                _ => (self.fallback_mu, self.fallback_mu),
-            }
-        };
+        let (ci_low, ci_high) = grid_ci(
+            &self.interior_grid,
+            self.active_lo,
+            self.active_hi,
+            self.fallback_mu,
+            self.zero_rejected,
+            self.one_rejected,
+            self.cs_grid_size,
+        );
 
         AuditStatus {
             n: self.n,
@@ -1018,6 +1235,446 @@ impl EProcess {
             fallback_mu,
             interior_grid,
         })
+    }
+}
+
+/// Lazy counterpart of [`EProcess`]: the null e-process advances in
+/// O(1) per observation, but the confidence sequence's interior grid
+/// is **not** updated per observation. Observations are buffered and
+/// folded into the grid only when [`LazyEProcess::status`] or
+/// [`LazyEProcess::ci`] is called, so a stream that is updated a
+/// million times and inspected twice pays the grid cost twice, not a
+/// million times. The fold replays the buffered observations through
+/// the identical grid update [`EProcess`] performs eagerly, in the
+/// same order, so the reported confidence interval is exactly the
+/// eager interval for the same stream. The price of laziness is
+/// memory: the buffer holds every observation since the last
+/// evaluation, and [`LazyEProcess::status`] costs
+/// O(pending x grid) when it folds.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(try_from = "LazyEProcessSnapshot")]
+pub struct LazyEProcess {
+    inner: EProcess,
+    cs_grid_size: usize,
+    log_threshold: f64,
+    zero_rejected: bool,
+    one_rejected: bool,
+    active_lo: usize,
+    active_hi: usize,
+    fallback_mu: f64,
+    interior_grid: Vec<InteriorGridPoint>,
+    pending: Vec<f64>,
+}
+
+/// Deserialization shadow for [`LazyEProcess`]: mirrors its fields
+/// so the `TryFrom` conversion can enforce the same invariants as
+/// [`LazyEProcess::from_bytes`] on serde restores, plus the joint
+/// invariants of the lazy split (the inner process carries no grid
+/// of its own, the buffer never holds more observations than the
+/// inner process has consumed, the fallback lies in [0, 1]).
+#[derive(Deserialize)]
+struct LazyEProcessSnapshot {
+    inner: EProcess,
+    cs_grid_size: usize,
+    // Present in the serialized form; the conversion recomputes it.
+    #[allow(dead_code)]
+    log_threshold: f64,
+    zero_rejected: bool,
+    one_rejected: bool,
+    active_lo: usize,
+    active_hi: usize,
+    fallback_mu: f64,
+    interior_grid: Vec<InteriorGridPoint>,
+    pending: Vec<f64>,
+}
+
+impl TryFrom<LazyEProcessSnapshot> for LazyEProcess {
+    type Error = WaldError;
+
+    fn try_from(s: LazyEProcessSnapshot) -> Result<Self, WaldError> {
+        if s.cs_grid_size != 0 && !(2..=100_000).contains(&s.cs_grid_size) {
+            return Err(WaldError::InvalidGridSize(s.cs_grid_size));
+        }
+        if s.inner.cs_grid_size() != 0 {
+            return Err(WaldError::InvalidSnapshot(
+                "inner process must not carry a grid",
+            ));
+        }
+        if s.interior_grid.len() != s.cs_grid_size.saturating_sub(1) {
+            return Err(WaldError::InvalidSnapshot(
+                "grid length does not match cs_grid_size",
+            ));
+        }
+        if s.active_lo > s.active_hi || s.active_hi > s.interior_grid.len() {
+            return Err(WaldError::InvalidSnapshot("invalid active grid bounds"));
+        }
+        if !s.fallback_mu.is_finite() || !(0.0..=1.0).contains(&s.fallback_mu) {
+            return Err(WaldError::InvalidSnapshot("fallback mean out of range"));
+        }
+        if s.pending.len() > s.inner.n() {
+            return Err(WaldError::InvalidSnapshot(
+                "pending buffer exceeds observations consumed",
+            ));
+        }
+        for &v in &s.pending {
+            if !v.is_finite() || !(0.0..=1.0).contains(&v) {
+                return Err(WaldError::InvalidSnapshot(
+                    "pending observation out of range",
+                ));
+            }
+        }
+        let mut procs_ok = true;
+        for gp in &s.interior_grid {
+            procs_ok &= gp.mu > 0.0 && gp.mu < 1.0;
+            procs_ok &= gp.pos.mu_0 > 0.0 && gp.pos.mu_0 < 1.0;
+            procs_ok &= gp.neg.mu_0 > 0.0 && gp.neg.mu_0 < 1.0;
+        }
+        if !procs_ok {
+            return Err(WaldError::InvalidSnapshot("candidate mean out of range"));
+        }
+        Ok(Self {
+            log_threshold: -s.inner.alpha().ln(),
+            inner: s.inner,
+            cs_grid_size: s.cs_grid_size,
+            zero_rejected: s.zero_rejected,
+            one_rejected: s.one_rejected,
+            active_lo: s.active_lo,
+            active_hi: s.active_hi,
+            fallback_mu: s.fallback_mu,
+            interior_grid: s.interior_grid,
+            pending: s.pending,
+        })
+    }
+}
+
+impl LazyEProcess {
+    /// Construct a new [`LazyEProcess`] with the same parameters and
+    /// validation as [`EProcess::new`].
+    pub fn new(
+        null_mean: f64,
+        alpha: f64,
+        side: Side,
+        strategy: Strategy,
+        cs_grid_size: usize,
+    ) -> Result<Self, WaldError> {
+        let inner = EProcess::new(null_mean, alpha, side, strategy, 0)?;
+        if cs_grid_size != 0 && !(2..=100_000).contains(&cs_grid_size) {
+            return Err(WaldError::InvalidGridSize(cs_grid_size));
+        }
+        let interior_grid = build_interior_grid(cs_grid_size, strategy);
+        let active_hi = interior_grid.len();
+        Ok(Self {
+            inner,
+            cs_grid_size,
+            log_threshold: -alpha.ln(),
+            zero_rejected: false,
+            one_rejected: false,
+            active_lo: 0,
+            active_hi,
+            fallback_mu: null_mean,
+            interior_grid,
+            pending: Vec::new(),
+        })
+    }
+
+    #[must_use]
+    pub const fn null_mean(&self) -> f64 {
+        self.inner.null_mean()
+    }
+
+    #[must_use]
+    pub const fn alpha(&self) -> f64 {
+        self.inner.alpha()
+    }
+
+    #[must_use]
+    pub const fn side(&self) -> Side {
+        self.inner.side()
+    }
+
+    #[must_use]
+    pub const fn strategy(&self) -> Strategy {
+        self.inner.strategy()
+    }
+
+    #[must_use]
+    pub const fn cs_grid_size(&self) -> usize {
+        self.cs_grid_size
+    }
+
+    #[must_use]
+    pub const fn n(&self) -> usize {
+        self.inner.n()
+    }
+
+    /// Whether the null has been rejected; O(1), never folds.
+    #[must_use]
+    pub fn is_rejected(&self) -> bool {
+        self.inner.is_rejected()
+    }
+
+    /// Observations buffered since the last confidence-sequence
+    /// evaluation. Zero right after [`LazyEProcess::status`] or
+    /// [`LazyEProcess::ci`]; grows by one per update otherwise.
+    #[must_use]
+    pub const fn pending_observations(&self) -> usize {
+        self.pending.len()
+    }
+
+    /// Fold the buffered observations into the interior grid, in
+    /// order, through the identical update [`EProcess`] runs eagerly.
+    fn fold_pending(&mut self) {
+        if self.interior_grid.is_empty() {
+            self.pending.clear();
+            return;
+        }
+        let thresh = self.log_threshold;
+        for value in self.pending.drain(..) {
+            grid_advance(
+                &mut self.interior_grid,
+                &mut self.active_lo,
+                &mut self.active_hi,
+                &mut self.fallback_mu,
+                value,
+                thresh,
+            );
+        }
+    }
+
+    fn ci_unchecked(&self) -> (f64, f64) {
+        grid_ci(
+            &self.interior_grid,
+            self.active_lo,
+            self.active_hi,
+            self.fallback_mu,
+            self.zero_rejected,
+            self.one_rejected,
+            self.cs_grid_size,
+        )
+    }
+
+    /// Fold any buffered observations and return the current
+    /// [`AuditStatus`], identical to the eager [`EProcess`] status
+    /// for the same stream.
+    pub fn status(&mut self) -> AuditStatus {
+        self.fold_pending();
+        let base = self.inner.status();
+        let (ci_low, ci_high) = self.ci_unchecked();
+        AuditStatus {
+            n: base.n,
+            e_value: base.e_value,
+            log_wealth: base.log_wealth,
+            max_e_value: base.max_e_value,
+            rejected: base.rejected,
+            ci_low,
+            ci_high,
+        }
+    }
+
+    /// Fold any buffered observations and return just the current
+    /// confidence interval `(ci_low, ci_high)`.
+    pub fn ci(&mut self) -> (f64, f64) {
+        self.fold_pending();
+        self.ci_unchecked()
+    }
+
+    /// Buffer one observation `value in [0, 1]` and advance the null
+    /// e-process. The confidence grid is not touched; see
+    /// [`LazyEProcess::status`].
+    pub fn update(&mut self, value: f64) -> Result<(), WaldError> {
+        if !value.is_finite() || !(0.0..=1.0).contains(&value) {
+            return Err(WaldError::InvalidObservation(value));
+        }
+        self.step(value);
+        Ok(())
+    }
+
+    /// Atomically buffer a slice of observations (all validated
+    /// before any is applied).
+    pub fn update_batch(&mut self, values: &[f64]) -> Result<(), WaldError> {
+        for &v in values {
+            if !v.is_finite() || !(0.0..=1.0).contains(&v) {
+                return Err(WaldError::InvalidObservation(v));
+            }
+        }
+        for &v in values {
+            self.step(v);
+        }
+        Ok(())
+    }
+
+    /// Buffer observations sequentially, halting once the null is
+    /// rejected.
+    pub fn update_until_reject(&mut self, values: &[f64]) -> Result<(), WaldError> {
+        for &v in values {
+            if !v.is_finite() || !(0.0..=1.0).contains(&v) {
+                return Err(WaldError::InvalidObservation(v));
+            }
+        }
+        for &v in values {
+            if self.is_rejected() {
+                break;
+            }
+            self.step(v);
+        }
+        Ok(())
+    }
+
+    #[inline]
+    fn step(&mut self, value: f64) {
+        self.inner.step_unchecked(value);
+        if value > 0.0 {
+            self.zero_rejected = true;
+        }
+        if value < 1.0 {
+            self.one_rejected = true;
+        }
+        if self.cs_grid_size >= 2 {
+            self.pending.push(value);
+        }
+    }
+
+    /// Serialize the full lazy auditor state (including the unfolded
+    /// observation buffer) into a deterministic byte snapshot.
+    #[must_use]
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut w = ByteWriter::with_magic(SNAP_LAZY);
+        w.bytes(&self.inner.to_bytes());
+        w.usize(self.cs_grid_size);
+        w.bool(self.zero_rejected);
+        w.bool(self.one_rejected);
+        w.usize(self.active_lo);
+        w.usize(self.active_hi);
+        w.f64(self.fallback_mu);
+        for gp in &self.interior_grid {
+            gp.write_to(&mut w);
+        }
+        w.usize(self.pending.len());
+        for &v in &self.pending {
+            w.f64(v);
+        }
+        w.buf
+    }
+
+    /// Restore a [`LazyEProcess`] from a snapshot created by
+    /// [`LazyEProcess::to_bytes`].
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, WaldError> {
+        let mut r = ByteReader::new(bytes, SNAP_LAZY)?;
+        let inner = EProcess::from_bytes(r.bytes()?)?;
+        if inner.cs_grid_size() != 0 {
+            return Err(WaldError::InvalidSnapshot(
+                "inner process must not carry a grid",
+            ));
+        }
+        let cs_grid_size = r.usize()?;
+        if cs_grid_size != 0 && !(2..=100_000).contains(&cs_grid_size) {
+            return Err(WaldError::InvalidGridSize(cs_grid_size));
+        }
+        let zero_rejected = r.bool()?;
+        let one_rejected = r.bool()?;
+        let active_lo = r.usize()?;
+        let active_hi = r.usize()?;
+        let fallback_mu = r.finite_f64()?;
+        if !(0.0..=1.0).contains(&fallback_mu) {
+            return Err(WaldError::InvalidSnapshot("fallback mean out of range"));
+        }
+        let expected_len = cs_grid_size.saturating_sub(1);
+        if active_lo > active_hi || active_hi > expected_len {
+            return Err(WaldError::InvalidSnapshot("invalid active grid bounds"));
+        }
+        let strategy = inner.strategy();
+        let mut interior_grid = Vec::with_capacity(expected_len);
+        for _ in 0..expected_len {
+            interior_grid.push(InteriorGridPoint::read_from(&mut r, strategy)?);
+        }
+        let pending_count = r.usize()?;
+        if pending_count > 100_000_000 {
+            return Err(WaldError::InvalidSnapshot("pending buffer too large"));
+        }
+        if pending_count > inner.n() {
+            return Err(WaldError::InvalidSnapshot(
+                "pending buffer exceeds observations consumed",
+            ));
+        }
+        let mut pending = Vec::with_capacity(pending_count.min(1_000_000));
+        for _ in 0..pending_count {
+            let v = r.finite_f64()?;
+            if !(0.0..=1.0).contains(&v) {
+                return Err(WaldError::InvalidSnapshot(
+                    "pending observation out of range",
+                ));
+            }
+            pending.push(v);
+        }
+        r.finish()?;
+        Ok(Self {
+            log_threshold: -inner.alpha().ln(),
+            inner,
+            cs_grid_size,
+            zero_rejected,
+            one_rejected,
+            active_lo,
+            active_hi,
+            fallback_mu,
+            interior_grid,
+            pending,
+        })
+    }
+}
+
+/// Merge a set of e-values into a single e-value under `rule`.
+///
+/// * [`MergeRule::Average`] returns the arithmetic mean, which is a
+///   valid e-value under arbitrary dependence between the inputs.
+///   The mean is computed overflow-safely: inputs whose sum would
+///   overflow f64 are averaged in scaled form, so `[1e308, 1e308]`
+///   returns `1e308`, never NaN.
+/// * [`MergeRule::Product`] returns the product, computed in log
+///   space; it is a valid e-value when the inputs are independent
+///   (or form a test martingale in sequence), and returns
+///   `f64::INFINITY` when the true product exceeds the f64 range.
+///
+/// Every input must be finite and `>= 0`, else
+/// [`WaldError::InvalidEValue`] names the offending index; an empty
+/// input is [`WaldError::EmptyEValues`].
+pub fn merge_e_values(e_values: &[f64], rule: MergeRule) -> Result<f64, WaldError> {
+    if e_values.is_empty() {
+        return Err(WaldError::EmptyEValues);
+    }
+    for (index, &value) in e_values.iter().enumerate() {
+        if !value.is_finite() || value < 0.0 {
+            return Err(WaldError::InvalidEValue { index, value });
+        }
+    }
+    match rule {
+        MergeRule::Average => {
+            // Overflow-safe mean: when the raw sum could overflow
+            // (max * n > f64::MAX), accumulate the scaled terms v / n
+            // instead, whose partial sums stay below max(v). In the
+            // ordinary range the plain Neumaier sum is used, so
+            // results there are unchanged.
+            let n = e_values.len() as f64;
+            let max_v = e_values.iter().copied().fold(0.0_f64, f64::max);
+            let mut sum = NeumaierSum::default();
+            if max_v > f64::MAX / n {
+                for &v in e_values {
+                    sum.add(v / n);
+                }
+                Ok(sum.total())
+            } else {
+                for &v in e_values {
+                    sum.add(v);
+                }
+                Ok(sum.total() / n)
+            }
+        }
+        MergeRule::Product => {
+            if e_values.contains(&0.0) {
+                return Ok(0.0);
+            }
+            let log_sum: f64 = e_values.iter().map(|v| v.ln()).sum();
+            Ok(log_sum.exp())
+        }
     }
 }
 

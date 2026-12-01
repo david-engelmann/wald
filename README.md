@@ -151,6 +151,8 @@ For bounded sequential observations $X_t \in [0, 1]$ testing $H_0: \mathbb{E}[X_
 | :--- | :--- | :--- |
 | `EProcess` | `(null_mean, alpha=0.05, side="greater", strategy="ons", cs_grid_size=200)` | Anytime-valid e-process auditor & monotonically shrinking intersection confidence sequence tracker (`cs_grid_size=0` disables the confidence sequence; `pickle`-able). |
 | `proc.update` / `update_batch` / `update_until_reject` | `(value[s]) -> AuditStatus` | Consume $X_t \in [0, 1]$ (with dead-grid pruning & GIL release) and return `n`, `e_value`, `log_wealth`, `max_e_value`, `rejected`, `ci_low`, `ci_high`. |
+| `LazyEProcess` | `(null_mean, alpha=0.05, side="greater", strategy="ons", cs_grid_size=200)` | Same auditor with a lazy confidence sequence. Updates are O(1) and buffer observations; the grid folds only when `status()` or `ci()` is called, and the interval is identical to the eager one. `pending_observations` reports the buffered count. |
+| `merge_e_values` | `(e_values, rule="average") -> float` | Merge e-values into one. `"average"` is the arithmetic mean, valid under arbitrary dependence; `"product"` is valid under independence and returns `inf` on f64 overflow. |
 | `TwoSampleEProcess` | `(null_margin=0.0, alpha=0.05, side="greater", strategy="ons", cs_grid_size=200)` | Anytime-valid sequential A/B test over paired rollouts `(baseline_a, candidate_b)` in $[0, 1]^2$ (`cs_grid_size=0` disables the confidence sequence). |
 | `ResettingEProcess` / `ShiryaevRobertsDetector` | `(null_mean, threshold=..., side="greater", strategy="ons")` | Lorden CUSUM (`threshold=20.0`) and stationary ARL-optimal Shiryaev–Roberts (`threshold=500.0`) drift detectors. |
 | `ebh_discoveries` | `(e_values, alpha=0.05) -> list[int]` | Wang & Ramdas (2022) False Discovery Rate control valid under arbitrary metric dependence. |
@@ -171,11 +173,20 @@ Naive z-peeking                   50210         2008.4      94.34%      4.00%   
 wald (ONS e-process)             74608         2984.3      87.32%      0.00%      1.40%
 --------------------------------------------------------------------------------------
 Sample reduction vs Fixed N=200: 63.61%
+Lazy CS leg (20,000 obs, grid 500): eager updates 39.90 ms; lazy updates 5.13 ms; one-time fold 75.42 ms; intervals identical
 ```
 
 <!-- bench-provenance:start -->
-> **Library time:** median **104.03 ms** (IQR 87.02–141.09 ms) over 5 runs · wall time 883.48 ms · Apple M3 Max · rustc 1.99.1 (58cf8f9c3 2026-10-13) (Homebrew) · Python 3.12.7 · outcome lines verified identical across all runs · [raw results](./benchmarks/results/latest.json)
+> **Library time:** median **355.17 ms** (IQR 353.93–449.70 ms) over 5 runs · wall time 3133.54 ms · AMD EPYC 9D25 (Muse VM, shared) · rustc 1.91.1 · Python 3.12.3 · measured at parent `88311e8` · outcome lines verified identical across all runs · [raw results](./benchmarks/results/latest.json)
 <!-- bench-provenance:end -->
+
+---
+
+## Merging E-Values and Lazy Confidence Sequences (0.4.0)
+
+`merge_e_values(e_values, rule)` combines e-values from several auditors into a single e-value. The `"average"` rule returns the arithmetic mean, which stays a valid e-value under arbitrary dependence between the inputs (Vovk and Wang), computed overflow-safely so huge e-values average to their representable mean rather than NaN. The `"product"` rule returns the product, computed in log space, and is valid when the inputs are independent. Under dependence the product can stop being an e-value at all, and the test suite pins an exact counterexample: for a fair coin, E = 1 + (X − 0.5) is an e-value, a perfect copy of E merged with itself by product has expectation exactly 1.25, while the average keeps expectation 1. Empty inputs and negative or non-finite entries are rejected with the offending index named.
+
+`LazyEProcess` is the same auditor as `EProcess` with the confidence sequence evaluated on demand. The eager process updates every surviving grid point on every observation, so a wide grid taxes the hot path even when nobody reads the interval. The lazy process advances only the null e-process per update (O(1), with `is_rejected` and the e-value always current), buffers the observations, and folds the buffer into the grid only when `status()` or `ci()` is called. The fold replays the buffered observations through the identical grid update in the same order, so the reported interval equals the eager interval bit for bit, which the oracle suite asserts across strategies, sides, and grid sizes. The trade is memory for hot-path cost: the buffer holds every observation since the last evaluation, and the first evaluation after a long run pays the deferred grid work once. The benchmark leg above measures the split on a 20,000-observation stream over a 500-point grid. Snapshot support covers the unfolded buffer, so a lazy process can be persisted mid-stream and restored without losing or double-counting an observation.
 
 ---
 
