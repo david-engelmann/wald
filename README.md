@@ -74,6 +74,8 @@ e-BH discoveries at alpha 0.05: [0, 2, 4]
 | Betting strategies | Online Newton Step, plug-in Kelly, or a 20-bet mixture, all predictable | `Strategy` |
 | Two-sample A/B | Tests the mean paired lift `E[B - A]` against a margin, with a confidence sequence on the lift | `TwoSampleEProcess` |
 | Drift detectors | Resetting CUSUM-style e-detector and Shiryaev-Roberts detector with an alarm threshold | `ResettingEProcess`, `ShiryaevRobertsDetector` |
+| Lazy confidence sequence | Same auditor as `EProcess` with O(1) updates that buffer observations and fold them into the grid only when the interval is read, giving the identical interval | `LazyEProcess` |
+| Merging e-values | Combines e-values by arithmetic mean, valid under any dependence, or by product, valid under independence | `merge_e_values`, `MergeRule` |
 | Multiple testing | e-BH false discovery rate control, valid under arbitrary dependence | `ebh_discoveries` |
 | SLA mode | `cs_grid_size = 0` skips the confidence sequence and keeps the same e-value | `EProcess::new` |
 | Snapshots | Binary save and load of live state | `to_bytes`, `from_bytes` |
@@ -104,7 +106,7 @@ Building the extension and the Python quickstart are covered in [docs/python-and
 
 ## Benchmark
 
-41 simulated models with failure rates from 8 to 65 percent, 25 seeded replications each, against the null hypothesis that the failure rate is at most 0.15, with a 200-rollout budget per model. Reproduce with `./.venv/bin/python benchmarks/bench_early_stopping.py` after the Python setup. The runtime lines the script also prints are omitted below.
+41 simulated models with failure rates from 8 to 65 percent, 25 seeded replications each, against the null hypothesis that the failure rate is at most 0.15, with a 200-rollout budget per model. Reproduce with `./.venv/bin/python benchmarks/bench_early_stopping.py` after the Python setup. The runtime lines the script also prints, including the lazy confidence sequence timing leg, are omitted below.
 
 ```text
 wald Sequential Early-Stopping Benchmark (41 models x 25 reps, H0: p <= 0.15, alpha = 0.05)
@@ -121,7 +123,7 @@ Sample reduction vs Fixed N=200: 63.61%
 The p=0.15 FP column is the rejection rate on a boundary null at exactly 0.15. Peeking at a z-test after every rollout rejects that true null 26.60 percent of the time. The e-process rejects it 1.40 percent of the time while using 63.61 percent fewer samples than the fixed budget.
 
 <!-- bench-provenance:start -->
-> **Library time:** median **104.03 ms** (IQR 87.02 to 141.09 ms) over 5 runs · wall time 883.48 ms · Apple M3 Max · rustc 1.99.1 (58cf8f9c3 2026-10-13) (Homebrew) · Python 3.12.7 · outcome lines verified identical across all runs · [raw results](./benchmarks/results/latest.json)
+> **Library time:** median **355.17 ms** (IQR 353.93 to 449.70 ms) over 5 runs · wall time 3133.54 ms · AMD EPYC 9D25 (shared VM) · rustc 1.91.1 · Python 3.12.3 · measured at parent `88311e8` · outcome lines verified identical across all runs · [raw results](./benchmarks/results/latest.json)
 <!-- bench-provenance:end -->
 
 ---
@@ -152,6 +154,7 @@ Each library implements one mechanism for one decision an agent system makes rep
 - [docs/README.md](./docs/README.md) is the index.
 - [docs/e-processes.md](./docs/e-processes.md) covers the one-sample and two-sample tests, strategies, confidence sequences, and SLA mode.
 - [docs/detectors-and-ebh.md](./docs/detectors-and-ebh.md) covers the drift detectors and e-BH.
+- [docs/merging-and-lazy.md](./docs/merging-and-lazy.md) covers merging e-values and the lazy confidence sequence.
 - [docs/math.md](./docs/math.md) holds the mathematical specification.
 - [docs/python-and-benchmark.md](./docs/python-and-benchmark.md) covers the Python setup and how to reproduce the benchmark.
 - [CHANGELOG.md](./CHANGELOG.md), [CONTRIBUTING.md](./CONTRIBUTING.md), and [SECURITY.md](./SECURITY.md).

@@ -9,10 +9,12 @@ import pytest
 import wald
 from wald import (
     EProcess,
+    LazyEProcess,
     ResettingEProcess,
     ShiryaevRobertsDetector,
     TwoSampleEProcess,
     ebh_discoveries,
+    merge_e_values,
 )
 
 
@@ -271,10 +273,12 @@ def test_public_exports() -> None:
         "AuditStatus",
         "DetectorStatus",
         "EProcess",
+        "LazyEProcess",
         "ResettingEProcess",
         "ShiryaevRobertsDetector",
         "TwoSampleEProcess",
         "ebh_discoveries",
+        "merge_e_values",
     }
 
 
@@ -319,3 +323,45 @@ def test_snapshot_continue_python() -> None:
     got = restored.update_batch(stream[40:])
     assert got.e_value == want.e_value
     assert got.ci_low == want.ci_low and got.ci_high == want.ci_high
+
+
+def test_merge_e_values_python() -> None:
+    assert merge_e_values([2.0, 4.0, 9.0]) == 5.0
+    assert merge_e_values([2.0, 4.0, 9.0], "average") == 5.0
+    assert abs(merge_e_values([2.0, 4.0, 9.0], "product") - 72.0) < 1e-9
+    assert merge_e_values([0.0, 5.0], "product") == 0.0
+    with pytest.raises(ValueError):
+        merge_e_values([], "average")
+    with pytest.raises(ValueError):
+        merge_e_values([1.0, -1.0], "product")
+    with pytest.raises(ValueError):
+        merge_e_values([1.0], "median")  # type: ignore[arg-type]
+
+
+def test_lazy_eprocess_matches_eager_python() -> None:
+    stream = [uniform(9000 + i) for i in range(300)]
+    eager = EProcess(0.5, 0.05, "two_sided", "kelly", 64)
+    lazy = LazyEProcess(0.5, 0.05, "two_sided", "kelly", 64)
+    for chunk_start in range(0, 300, 60):
+        chunk = stream[chunk_start : chunk_start + 60]
+        lazy.update_batch(chunk)
+        assert lazy.pending_observations == 60
+        want = eager.update_batch(chunk)
+        got = lazy.status()
+        assert lazy.pending_observations == 0
+        assert got.n == want.n
+        assert got.e_value == want.e_value
+        assert got.max_e_value == want.max_e_value
+        assert got.rejected == want.rejected
+        assert got.ci_low == want.ci_low and got.ci_high == want.ci_high
+        assert lazy.ci() == (want.ci_low, want.ci_high)
+
+
+def test_lazy_pickle_roundtrip_with_pending() -> None:
+    lazy = LazyEProcess(0.5, 0.05, "greater", "ons", 32)
+    lazy.update_batch([uniform(4242 + i) for i in range(25)])
+    assert lazy.pending_observations == 25
+    restored = pickle.loads(pickle.dumps(lazy))
+    assert restored.pending_observations == 25
+    assert restored.status().e_value == lazy.status().e_value
+    assert restored.status().ci_low == lazy.status().ci_low

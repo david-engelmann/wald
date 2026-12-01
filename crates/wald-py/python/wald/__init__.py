@@ -4,18 +4,22 @@ from ._wald import (
     AuditStatus,
     DetectorStatus,
     EProcess,
+    LazyEProcess,
     ResettingEProcess,
     ShiryaevRobertsDetector,
     TwoSampleEProcess,
     ebh_discoveries,
+    merge_e_values,
 )
 
 __all__ = [
     "AuditStatus",
     "DetectorStatus",
     "EProcess",
+    "LazyEProcess",
     "ResettingEProcess",
     "ShiryaevRobertsDetector",
     "TwoSampleEProcess",
     "ebh_discoveries",
+    "merge_e_values",
 ]

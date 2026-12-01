@@ -4,6 +4,7 @@
 | :--- | :--- |
 | [e-processes.md](./e-processes.md) | One-sample and two-sample tests, sides, strategies, confidence sequences, SLA mode, and snapshots |
 | [detectors-and-ebh.md](./detectors-and-ebh.md) | The resetting and Shiryaev-Roberts drift detectors, and e-BH multiple testing |
+| [merging-and-lazy.md](./merging-and-lazy.md) | Merging e-values across auditors, and `LazyEProcess`, which defers confidence sequence work until it is read |
 | [math.md](./math.md) | The mathematical specification of the wealth process, the bets, and the confidence sequence |
 | [python-and-benchmark.md](./python-and-benchmark.md) | Building the Python extension and reproducing the README benchmark |
 

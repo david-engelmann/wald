@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import math
 import time
-from wald import EProcess
+from wald import EProcess, LazyEProcess
 
 
 def splitmix64(x: int) -> int:
@@ -165,6 +165,34 @@ def main() -> None:
     print("-" * 86)
     savings = 100.0 * (1.0 - wald_samples / fixed_samples)
     print(f"Sample reduction vs Fixed N=200: {savings:.2f}%")
+
+    # Lazy confidence-sequence leg (0.4.0): a 20,000-observation stream
+    # over a 500-point grid. The eager process pays the grid cost on
+    # every update; the lazy process pays nothing until the first
+    # status call folds the whole buffer at once. Both end with the
+    # identical interval; the fold line shows the deferred cost is the
+    # same work, paid once instead of per observation.
+    stream = [uniform(777_000 + i) for i in range(20_000)]
+    t0 = time.perf_counter()
+    eager = EProcess(0.5, 0.05, "two_sided", "ons", 500)
+    eager_status = eager.update_batch(stream)
+    eager_ms = (time.perf_counter() - t0) * 1000.0
+    t0 = time.perf_counter()
+    lazy = LazyEProcess(0.5, 0.05, "two_sided", "ons", 500)
+    lazy.update_batch(stream)
+    lazy_update_ms = (time.perf_counter() - t0) * 1000.0
+    t0 = time.perf_counter()
+    lazy_status = lazy.status()
+    lazy_fold_ms = (time.perf_counter() - t0) * 1000.0
+    assert (lazy_status.ci_low, lazy_status.ci_high) == (
+        eager_status.ci_low,
+        eager_status.ci_high,
+    )
+    print(
+        f"Lazy CS leg (20,000 obs, grid 500): eager updates {eager_ms:.2f} ms; "
+        f"lazy updates {lazy_update_ms:.2f} ms; one-time fold {lazy_fold_ms:.2f} ms; "
+        "intervals identical"
+    )
 
 
 if __name__ == "__main__":
