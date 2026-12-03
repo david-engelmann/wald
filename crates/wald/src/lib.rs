@@ -69,7 +69,12 @@ pub enum WaldError {
     InvalidObservation(f64),
     /// An e-value passed to [`ebh_discoveries`] or [`merge_e_values`] is negative or not finite.
     #[error("invalid e-value at index {index}: {value} (must be finite and >= 0)")]
-    InvalidEValue { index: usize, value: f64 },
+    InvalidEValue {
+        /// Position of the offending e-value in the input slice.
+        index: usize,
+        /// The offending value.
+        value: f64,
+    },
     /// A merge rule string is not `"average"` or `"product"`.
     #[error("invalid merge rule: '{0}' (expected 'average' or 'product')")]
     InvalidMergeRule(String),

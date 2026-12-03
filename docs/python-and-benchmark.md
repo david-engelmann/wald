@@ -52,3 +52,13 @@ The script audits 41 simulated models with failure rates from 8 to 65 percent ac
 | wald (ONS e-process) | Stop when the e-value reaches 1/alpha |
 
 The table and the sample-reduction line are deterministic and should match the README exactly. The runtime and wall time lines depend on the machine. The README provenance block records the machine and toolchain behind its timings, and [benchmarks/results/latest.json](../benchmarks/results/latest.json) holds the raw runs.
+
+## Regenerate the demo image
+
+`assets/demo.svg` is a real terminal run of the benchmark, rendered by [demo/capture.py](./demo/capture.py). The script runs the command, takes its standard output exactly as printed, and writes the SVG, so nothing in the image is typed by hand. It uses only the Python standard library. After the Python setup:
+
+```bash
+./.venv/bin/python docs/demo/capture.py --out assets/demo.svg --title "wald sequential early-stopping benchmark" --shown-command "python benchmarks/bench_early_stopping.py" -- ./.venv/bin/python benchmarks/bench_early_stopping.py
+```
+
+The timing lines in the image depend on the machine. The table and the sample-reduction line are deterministic.
