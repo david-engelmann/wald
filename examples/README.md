@@ -10,6 +10,8 @@ Every example here runs from a clone and prints the output shown below it. The R
 | [sla_and_snapshots.rs](../crates/wald/examples/sla_and_snapshots.rs) | SLA mode, stopping at the first rejection, the Shiryaev-Roberts detector, and a mid-stream snapshot | `cargo run -p wald --example sla_and_snapshots` |
 | [quickstart.py](./quickstart.py) | The Rust quickstart through the Python binding | `./.venv/bin/python examples/quickstart.py` |
 | [ab_and_ebh.py](./ab_and_ebh.py) | The Rust ab_and_ebh example through the Python binding | `./.venv/bin/python examples/ab_and_ebh.py` |
+| [merge_and_lazy.py](./merge_and_lazy.py) | The Rust merge_and_lazy example through the Python binding | `./.venv/bin/python examples/merge_and_lazy.py` |
+| [sla_and_snapshots.py](./sla_and_snapshots.py) | The Rust sla_and_snapshots example through the Python binding | `./.venv/bin/python examples/sla_and_snapshots.py` |
 
 ## Rust
 
@@ -150,4 +152,37 @@ pairs=15 e_value=  71.501 lift CI=[0.060, 0.990] rejected=True
 e-BH discoveries at alpha 0.05: [0, 2, 4]
 ```
 
-The output matches the Rust ab_and_ebh example line for line, apart from Python's `True` and `False`.
+```bash
+./.venv/bin/python examples/merge_and_lazy.py
+```
+
+```text
+average merge = 11.500 (valid under any dependence)
+product merge = 60.000 (valid only if independent)
+lazy buffered observations = 2000
+eager CI=[0.2100, 0.2920] rejected=True
+lazy  CI=[0.2100, 0.2920] rejected=True
+lazy buffered after status = 0
+intervals identical = True
+```
+
+```bash
+./.venv/bin/python examples/sla_and_snapshots.py
+```
+
+```text
+with CS: e_value=832.306 CI=[0.290, 0.995]
+SLA:     e_value=832.306 CI=[0.000, 1.000]
+same e-value = True
+update_until_reject: stopped after n=9 of 12 rejected=True
+shiryaev-roberts n=1 statistic=1.000 alarm=False
+shiryaev-roberts n=2 statistic=2.000 alarm=False
+shiryaev-roberts n=3 statistic=3.000 alarm=False
+shiryaev-roberts n=4 statistic=7.628 alarm=False
+shiryaev-roberts n=5 statistic=20.142 alarm=True
+shiryaev-roberts n=6 statistic=56.274 alarm=True
+shiryaev-roberts n=7 statistic=168.122 alarm=True
+snapshot of 19824 bytes after 6 observations; restored run matches = True
+```
+
+Each Python example prints the same lines as its Rust counterpart, apart from Python's `True` and `False`. In Python, `LazyEProcess.pending_observations` is a property, and `ShiryaevRobertsDetector` defaults to a threshold of 500, so the example passes 20.0 to match the Rust run.
