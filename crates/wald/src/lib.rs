@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 //! Anytime-valid betting e-processes, intersection confidence sequences, two-sample sequential
-//! A/B auditors, CUSUM & Shiryaev–Roberts drift detectors, and e-BH FDR control.
+//! A/B auditors, CUSUM & Shiryaev-Roberts drift detectors, and e-BH FDR control.
 //!
 //! `wald` constructs nonnegative test supermartingales (`M_t`) for bounded observations
 //! `X_t in [0, 1]` using strictly predictable betting fractions (`ons`, `kelly`, `mixture`),
@@ -2149,7 +2149,7 @@ impl SrUpper {
     }
 }
 
-/// Shiryaev–Roberts sequential e-detector (`R_t = (1 + R_{t-1}) * E_t`, `R_0 = 0`)
+/// Shiryaev-Roberts sequential e-detector (`R_t = (1 + R_{t-1}) * E_t`, `R_0 = 0`)
 /// guaranteeing `E_{H_0}[tau_alarm] >= threshold` while minimizing stationary detection delay.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ShiryaevRobertsDetector {
@@ -2233,7 +2233,7 @@ impl ShiryaevRobertsDetector {
         self.n
     }
 
-    /// Reset Shiryaev–Roberts statistic to `R_0 = 0`.
+    /// Reset Shiryaev-Roberts statistic to `R_0 = 0`.
     pub fn reset(&mut self) {
         self.n = 0;
         self.log_wealth = f64::NEG_INFINITY;
@@ -2246,7 +2246,7 @@ impl ShiryaevRobertsDetector {
         }
     }
 
-    /// Update the Shiryaev–Roberts detector with a single observation `value in [0, 1]`.
+    /// Update the Shiryaev-Roberts detector with a single observation `value in [0, 1]`.
     pub fn update(&mut self, value: f64) -> Result<DetectorStatus, WaldError> {
         if !value.is_finite() || !(0.0..=1.0).contains(&value) {
             return Err(WaldError::InvalidObservation(value));

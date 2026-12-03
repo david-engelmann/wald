@@ -122,6 +122,14 @@ status = auditor.update_batch([1.0, 0.0, 1.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0])
 print(status.n, round(status.e_value, 3), status.rejected)
 ```
 
+Output:
+
+```text
+9 26.484 True
+```
+
+These are the first nine observations of the Rust quickstart stream, so the auditor rejects at the same point, t = 9, with the same e-value.
+
 Building the extension and the Python quickstart are covered in [docs/python-and-benchmark.md](./docs/python-and-benchmark.md).
 
 ---
