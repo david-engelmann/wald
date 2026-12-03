@@ -53,9 +53,15 @@ The script audits 41 simulated models with failure rates from 8 to 65 percent ac
 
 The table and the sample-reduction line are deterministic and should match the README exactly. The runtime and wall time lines depend on the machine. The README provenance block records the machine and toolchain behind its timings, and [benchmarks/results/latest.json](../benchmarks/results/latest.json) holds the raw runs.
 
-## Regenerate the demo image
+## Regenerate the demo images
 
-`assets/demo.svg` is a real terminal run of the benchmark, rendered by [demo/capture.py](./demo/capture.py). The script runs the command, takes its standard output exactly as printed, and writes the SVG, so nothing in the image is typed by hand. It uses only the Python standard library. After the Python setup:
+`assets/quickstart-demo.svg` and `assets/demo.svg` are real terminal runs, rendered by [demo/capture.py](./demo/capture.py). The script runs a command, takes its standard output exactly as printed, and writes an SVG, so nothing in either image is typed by hand. It uses only the Python standard library. From the repository root, the quickstart image:
+
+```bash
+python3 docs/demo/capture.py --out assets/quickstart-demo.svg --title "wald quickstart" --shown-command "cargo run -p wald --example quickstart" -- cargo run -q -p wald --example quickstart
+```
+
+After the Python setup, the benchmark image:
 
 ```bash
 ./.venv/bin/python docs/demo/capture.py --out assets/demo.svg --title "wald sequential early-stopping benchmark" --shown-command "python benchmarks/bench_early_stopping.py" -- ./.venv/bin/python benchmarks/bench_early_stopping.py

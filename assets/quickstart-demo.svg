@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="534" height="488" viewBox="0 0 534 488" role="img" aria-label="wald quickstart">
+<style>.m{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;white-space:pre}.t{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:12px;font-weight:600}</style>
+<rect width="534" height="488" rx="10" fill="#0B0F17"/>
+<rect width="534" height="36" rx="10" fill="#1F2937"/>
+<rect y="26" width="534" height="10" fill="#1F2937"/>
+<circle cx="20" cy="18" r="6" fill="#EF4444"/>
+<circle cx="40" cy="18" r="6" fill="#F59E0B"/>
+<circle cx="60" cy="18" r="6" fill="#10B981"/>
+<text x="267" y="22" text-anchor="middle" fill="#94A3B8" class="t">wald quickstart</text>
+<text x="24" y="64" fill="#F8FAFC" class="m"><tspan fill="#10B981">$ </tspan>cargo run -p wald --example quickstart</text>
+<text x="24" y="84" fill="#CBD5E1" class="m">t= 1 x=1.0 -&gt; e_value=  1.000 CI=[0.005, 1.000] rejected=false</text>
+<text x="24" y="104" fill="#CBD5E1" class="m">t= 2 x=0.0 -&gt; e_value=  0.836 CI=[0.005, 0.995] rejected=false</text>
+<text x="24" y="124" fill="#CBD5E1" class="m">t= 3 x=1.0 -&gt; e_value=  1.452 CI=[0.005, 0.995] rejected=false</text>
+<text x="24" y="144" fill="#CBD5E1" class="m">t= 4 x=1.0 -&gt; e_value=  3.196 CI=[0.005, 0.995] rejected=false</text>
+<text x="24" y="164" fill="#CBD5E1" class="m">t= 5 x=0.0 -&gt; e_value=  2.327 CI=[0.005, 0.995] rejected=false</text>
+<text x="24" y="184" fill="#CBD5E1" class="m">t= 6 x=1.0 -&gt; e_value=  5.498 CI=[0.005, 0.995] rejected=false</text>
+<text x="24" y="204" fill="#CBD5E1" class="m">t= 7 x=1.0 -&gt; e_value= 14.601 CI=[0.040, 0.995] rejected=false</text>
+<text x="24" y="224" fill="#CBD5E1" class="m">t= 8 x=0.0 -&gt; e_value=  9.691 CI=[0.040, 0.995] rejected=false</text>
+<text x="24" y="244" fill="#CBD5E1" class="m">t= 9 x=1.0 -&gt; e_value= 26.484 CI=[0.125, 0.995] rejected=true</text>
+<text x="24" y="264" fill="#CBD5E1" class="m">t=10 x=1.0 -&gt; e_value= 78.430 CI=[0.190, 0.995] rejected=true</text>
+<text x="24" y="284" fill="#CBD5E1" class="m">t=11 x=1.0 -&gt; e_value=248.299 CI=[0.245, 0.995] rejected=true</text>
+<text x="24" y="304" fill="#CBD5E1" class="m">t=12 x=1.0 -&gt; e_value=832.306 CI=[0.290, 0.995] rejected=true</text>
+<text x="24" y="324" fill="#CBD5E1" class="m">detector n=1 wealth=1.000 alarm=false</text>
+<text x="24" y="344" fill="#CBD5E1" class="m">detector n=2 wealth=1.000 alarm=false</text>
+<text x="24" y="364" fill="#CBD5E1" class="m">detector n=3 wealth=1.000 alarm=false</text>
+<text x="24" y="384" fill="#CBD5E1" class="m">detector n=4 wealth=1.931 alarm=false</text>
+<text x="24" y="404" fill="#CBD5E1" class="m">detector n=5 wealth=4.564 alarm=false</text>
+<text x="24" y="424" fill="#CBD5E1" class="m">detector n=6 wealth=12.302 alarm=false</text>
+<text x="24" y="444" fill="#CBD5E1" class="m">detector n=7 wealth=36.571 alarm=true</text>
+</svg>
