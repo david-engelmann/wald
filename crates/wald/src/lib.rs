@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+#![warn(missing_docs)]
 //! Anytime-valid betting e-processes, intersection confidence sequences, two-sample sequential
 //! A/B auditors, CUSUM & Shiryaev-Roberts drift detectors, and e-BH FDR control.
 //!
