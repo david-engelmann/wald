@@ -141,6 +141,11 @@ impl FromStr for Side {
 }
 
 /// Predictable betting strategy for supermartingale construction.
+///
+/// Every strategy sizes the next bet from past observations only, so all three keep the
+/// same false-alarm guarantee. They differ in how quickly wealth grows when the null is
+/// false. `examples/strategies.rs` runs all three on the same seeded streams and prints
+/// the rollout at which each first rejects.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Strategy {
@@ -269,6 +274,10 @@ pub struct AuditStatus {
     /// Number of observations consumed so far.
     pub n: usize,
     /// Current e-process value `M_t`.
+    ///
+    /// It can fall again after the test rejects. That does not undo the rejection, which is
+    /// decided by `max_e_value`. Ville's inequality bounds the chance that the wealth ever
+    /// reaches `1 / alpha` under the null, so the first crossing is a valid stopping point.
     pub e_value: f64,
     /// Natural log of `e_value`.
     pub log_wealth: f64,
@@ -986,6 +995,18 @@ impl TryFrom<EProcessSnapshot> for EProcess {
 
 impl EProcess {
     /// Construct a new [`EProcess`].
+    ///
+    /// `null_mean` is `mu_0`, `alpha` sets the rejection level `1 / alpha`, `side` picks the
+    /// alternative, and `strategy` picks how bets are sized. `cs_grid_size` is the number of
+    /// grid intervals for the confidence sequence. Each update then also updates up to that
+    /// many grid points, so pass 0 when only the test decision is needed.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`WaldError::InvalidNullMean`] unless `null_mean` is finite and strictly
+    /// between 0 and 1, [`WaldError::InvalidAlpha`] unless `alpha` is finite and strictly
+    /// between 0 and 1, and [`WaldError::InvalidGridSize`] unless `cs_grid_size` is 0 or
+    /// between 2 and 100000.
     pub fn new(
         null_mean: f64,
         alpha: f64,
@@ -1739,6 +1760,16 @@ pub struct TwoSampleEProcess {
 
 impl TwoSampleEProcess {
     /// Construct a new [`TwoSampleEProcess`] for `null_margin in (-1, 1)`.
+    ///
+    /// Each pair is mapped to `(1 + b - a) / 2` and tested with a one-sample [`EProcess`]
+    /// against `(1 + null_margin) / 2`, so `alpha`, `side`, `strategy`, and `cs_grid_size`
+    /// mean the same as in [`EProcess::new`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`WaldError::InvalidNullMargin`] unless `null_margin` is finite and strictly
+    /// between -1 and 1, and otherwise the same errors as [`EProcess::new`] for `alpha`
+    /// and `cs_grid_size`.
     pub fn new(
         null_margin: f64,
         alpha: f64,
@@ -1934,6 +1965,17 @@ pub struct ResettingEProcess {
 
 impl ResettingEProcess {
     /// Construct a new [`ResettingEProcess`].
+    ///
+    /// The detector raises an alarm when its statistic reaches `threshold`. Unlike an
+    /// [`EProcess`], there is no `alpha`. The threshold controls how long the detector runs
+    /// between false alarms when nothing has changed. A larger threshold gives fewer false
+    /// alarms and slower detection.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`WaldError::InvalidNullMean`] unless `null_mean` is finite and strictly
+    /// between 0 and 1, and [`WaldError::InvalidThreshold`] unless `threshold` is finite and
+    /// greater than 1.
     pub fn new(
         null_mean: f64,
         threshold: f64,
@@ -2167,6 +2209,17 @@ pub struct ShiryaevRobertsDetector {
 
 impl ShiryaevRobertsDetector {
     /// Construct a new [`ShiryaevRobertsDetector`].
+    ///
+    /// The detector raises an alarm when its statistic reaches `threshold`. Unlike an
+    /// [`EProcess`], there is no `alpha`. The threshold controls how long the detector runs
+    /// between false alarms when nothing has changed. A larger threshold gives fewer false
+    /// alarms and slower detection.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`WaldError::InvalidNullMean`] unless `null_mean` is finite and strictly
+    /// between 0 and 1, and [`WaldError::InvalidThreshold`] unless `threshold` is finite and
+    /// greater than 1.
     pub fn new(
         null_mean: f64,
         threshold: f64,

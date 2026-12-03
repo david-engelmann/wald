@@ -1,6 +1,6 @@
 # wald examples
 
-Every example here runs from a clone and prints the output shown below it. The Rust examples live in [crates/wald/examples](../crates/wald/examples); the Python example is in this folder.
+Every example here runs from a clone and prints the output shown below it. The Rust examples live in [crates/wald/examples](../crates/wald/examples); the Python examples are in this folder.
 
 | Example | Shows | Run |
 | :--- | :--- | :--- |
@@ -8,10 +8,14 @@ Every example here runs from a clone and prints the output shown below it. The R
 | [ab_and_ebh.rs](../crates/wald/examples/ab_and_ebh.rs) | A paired A/B test on the lift, then e-BH over five e-values | `cargo run -p wald --example ab_and_ebh` |
 | [merge_and_lazy.rs](../crates/wald/examples/merge_and_lazy.rs) | Merging e-values from several auditors, and a lazily evaluated confidence sequence | `cargo run -p wald --example merge_and_lazy` |
 | [sla_and_snapshots.rs](../crates/wald/examples/sla_and_snapshots.rs) | SLA mode, stopping at the first rejection, the Shiryaev-Roberts detector, and a mid-stream snapshot | `cargo run -p wald --example sla_and_snapshots` |
+| [peeking.rs](../crates/wald/examples/peeking.rs) | 1,000 true-null streams checked after every rollout, by a z-test and by an e-process | `cargo run -p wald --example peeking` |
+| [strategies.rs](../crates/wald/examples/strategies.rs) | The `Ons`, `Kelly`, and `Mixture` betting strategies on the same two streams | `cargo run -p wald --example strategies` |
 | [quickstart.py](./quickstart.py) | The Rust quickstart through the Python binding | `./.venv/bin/python examples/quickstart.py` |
 | [ab_and_ebh.py](./ab_and_ebh.py) | The Rust ab_and_ebh example through the Python binding | `./.venv/bin/python examples/ab_and_ebh.py` |
 | [merge_and_lazy.py](./merge_and_lazy.py) | The Rust merge_and_lazy example through the Python binding | `./.venv/bin/python examples/merge_and_lazy.py` |
 | [sla_and_snapshots.py](./sla_and_snapshots.py) | The Rust sla_and_snapshots example through the Python binding | `./.venv/bin/python examples/sla_and_snapshots.py` |
+| [peeking.py](./peeking.py) | The Rust peeking example through the Python binding | `./.venv/bin/python examples/peeking.py` |
+| [strategies.py](./strategies.py) | The Rust strategies example through the Python binding | `./.venv/bin/python examples/strategies.py` |
 
 ## Rust
 
@@ -101,6 +105,41 @@ snapshot of 19824 bytes after 6 observations; restored run matches = true
 
 With `cs_grid_size = 0` the auditor skips the confidence sequence, so its interval stays at [0, 1], and its e-value is the same as the full auditor's. `update_until_reject` reads the 12-observation batch only up to the rejection at the ninth. The Shiryaev-Roberts statistic sums evidence over every possible change point instead of resetting, so on the same stream as the quickstart detector it crosses the threshold of 20 at the fifth observation rather than the seventh. The snapshot restores an auditor whose remaining run matches the original exactly. [docs/detectors-and-ebh.md](../docs/detectors-and-ebh.md) covers both detectors.
 
+### peeking
+
+```bash
+cargo run -p wald --example peeking
+```
+
+```text
+1000 streams of 200 rollouts, true failure rate 0.15, H0: p <= 0.15, alpha 0.05
+z-test once at n=200             50 false alarms (5.00%)
+z-test after every rollout      266 false alarms (26.60%)
+e-process after every rollout    14 false alarms (1.40%)
+at least half of the peeking false alarms fired by rollout 21
+```
+
+Every stream has a true failure rate of exactly 0.15, so each rejection is a false alarm. The z-test run once stays near alpha. Checked after every rollout it does not, while the e-process does. The streams use the same seeds as the boundary leg of the benchmark, so these rates match its `p=0.15 FP` column.
+
+### strategies
+
+```bash
+cargo run -p wald --example strategies
+```
+
+```text
+true rate 0.30: 103 failures in 300 rollouts
+  Ons      first rejects at rollout    53   e-value after 300 = 1.979e14
+  Kelly    first rejects at rollout    65   e-value after 300 = 3.878e10
+  Mixture  first rejects at rollout    63   e-value after 300 = 9.870e13
+true rate 0.20: 58 failures in 300 rollouts
+  Ons      first rejects at rollout    37   e-value after 300 = 7.991e-1
+  Kelly    first rejects at rollout never   e-value after 300 = 4.677e0
+  Mixture  first rejects at rollout    37   e-value after 300 = 6.493e-1
+```
+
+On the 0.20 stream, `Ons` and `Mixture` reject at rollout 37 and their e-values later fall below 1. The rejection stands because it is decided by the running maximum of the e-value.
+
 ## Python
 
 Build the extension first, as described in [docs/python-and-benchmark.md](../docs/python-and-benchmark.md):
@@ -185,4 +224,31 @@ shiryaev-roberts n=7 statistic=168.122 alarm=True
 snapshot of 19824 bytes after 6 observations; restored run matches = True
 ```
 
-Each Python example prints the same lines as its Rust counterpart, apart from Python's `True` and `False`. In Python, `LazyEProcess.pending_observations` is a property, and `ShiryaevRobertsDetector` defaults to a threshold of 500, so the example passes 20.0 to match the Rust run.
+```bash
+./.venv/bin/python examples/peeking.py
+```
+
+```text
+1000 streams of 200 rollouts, true failure rate 0.15, H0: p <= 0.15, alpha 0.05
+z-test once at n=200             50 false alarms (5.00%)
+z-test after every rollout      266 false alarms (26.60%)
+e-process after every rollout    14 false alarms (1.40%)
+at least half of the peeking false alarms fired by rollout 21
+```
+
+```bash
+./.venv/bin/python examples/strategies.py
+```
+
+```text
+true rate 0.30: 103 failures in 300 rollouts
+  Ons      first rejects at rollout    53   e-value after 300 = 1.979e+14
+  Kelly    first rejects at rollout    65   e-value after 300 = 3.878e+10
+  Mixture  first rejects at rollout    63   e-value after 300 = 9.870e+13
+true rate 0.20: 58 failures in 300 rollouts
+  Ons      first rejects at rollout    37   e-value after 300 = 7.991e-01
+  Kelly    first rejects at rollout never   e-value after 300 = 4.677e+00
+  Mixture  first rejects at rollout    37   e-value after 300 = 6.493e-01
+```
+
+Each Python example prints the same lines as its Rust counterpart, apart from Python's `True` and `False` and, in `strategies.py`, Python's exponent format (`1.979e+14` where Rust prints `1.979e14`). In Python, `LazyEProcess.pending_observations` is a property, and `ShiryaevRobertsDetector` defaults to a threshold of 500, so the example passes 20.0 to match the Rust run.

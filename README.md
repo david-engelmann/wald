@@ -181,6 +181,7 @@ Each library implements one mechanism for one decision an autonomous agent syste
 ## Documentation
 
 - [docs/README.md](./docs/README.md) is the index.
+- [docs/design.md](./docs/design.md) explains the problem, the mechanism, and the measured results, with the commands that reproduce each number.
 - [docs/e-processes.md](./docs/e-processes.md) covers the one-sample and two-sample tests, strategies, confidence sequences, and SLA mode.
 - [docs/detectors-and-ebh.md](./docs/detectors-and-ebh.md) covers the drift detectors and e-BH.
 - [docs/merging-and-lazy.md](./docs/merging-and-lazy.md) covers merging e-values and the lazy confidence sequence.

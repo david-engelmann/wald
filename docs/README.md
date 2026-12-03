@@ -2,6 +2,7 @@
 
 | Page | Read it for |
 | :--- | :--- |
+| [design.md](./design.md) | The problem wald solves, why it matters, the mechanism, and its measured results with the commands that reproduce them |
 | [e-processes.md](./e-processes.md) | One-sample and two-sample tests, sides, strategies, confidence sequences, SLA mode, and snapshots |
 | [detectors-and-ebh.md](./detectors-and-ebh.md) | The resetting and Shiryaev-Roberts drift detectors, and e-BH multiple testing |
 | [merging-and-lazy.md](./merging-and-lazy.md) | Merging e-values across auditors, and `LazyEProcess`, which defers confidence sequence work until it is read |
