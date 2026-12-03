@@ -9,6 +9,7 @@ Every example here runs from a clone and prints the output shown below it. The R
 | [merge_and_lazy.rs](../crates/wald/examples/merge_and_lazy.rs) | Merging e-values from several auditors, and a lazily evaluated confidence sequence | `cargo run -p wald --example merge_and_lazy` |
 | [sla_and_snapshots.rs](../crates/wald/examples/sla_and_snapshots.rs) | SLA mode, stopping at the first rejection, the Shiryaev-Roberts detector, and a mid-stream snapshot | `cargo run -p wald --example sla_and_snapshots` |
 | [quickstart.py](./quickstart.py) | The Rust quickstart through the Python binding | `./.venv/bin/python examples/quickstart.py` |
+| [ab_and_ebh.py](./ab_and_ebh.py) | The Rust ab_and_ebh example through the Python binding | `./.venv/bin/python examples/ab_and_ebh.py` |
 
 ## Rust
 
@@ -137,3 +138,16 @@ detector n=7 W_t=36.571 alarm=True
 ```
 
 The numbers match the Rust quickstart; only the labels differ.
+
+```bash
+./.venv/bin/python examples/ab_and_ebh.py
+```
+
+```text
+pairs= 5 e_value=   2.489 lift CI=[-0.990, 0.990] rejected=False
+pairs=10 e_value=  13.341 lift CI=[-0.140, 0.990] rejected=False
+pairs=15 e_value=  71.501 lift CI=[0.060, 0.990] rejected=True
+e-BH discoveries at alpha 0.05: [0, 2, 4]
+```
+
+The output matches the Rust ab_and_ebh example line for line, apart from Python's `True` and `False`.
