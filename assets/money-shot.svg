@@ -4,7 +4,7 @@
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
   </style>
   <rect width="960" height="440" rx="16" fill="#0B0F17" stroke="#1E293B" stroke-width="1.5"/>
-  <text x="28" y="35" fill="#F8FAFC" class="sans" font-size="16" font-weight="700">wald — Anytime-Valid ONS Supermartingale &amp; Early Stopping</text>
+  <text x="28" y="35" fill="#F8FAFC" class="sans" font-size="16" font-weight="700">wald: Anytime-Valid ONS Supermartingale &amp; Early Stopping</text>
   <rect x="742" y="16" width="190" height="26" rx="13" fill="#083344" stroke="#06B6D4" stroke-width="1"/>
   <text x="837" y="33" text-anchor="middle" fill="#67E8F9" class="mono" font-size="11" font-weight="700">-63.6% SAMPLES · 1.4% FP</text>
 

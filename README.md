@@ -47,6 +47,8 @@ detector n=7 wealth=36.571 alarm=true
 
 The first twelve lines audit a stream of rollout failures (1.0 is a failure) against the null hypothesis that the failure rate is at most 0.15, at alpha 0.05. The e-value is the wealth of a bettor who wins when failures run above 0.15. It first reaches 1/alpha = 20 at t = 9, so the test rejects there, and the 95 percent confidence sequence for the failure rate has narrowed to [0.125, 0.995]. Checking after every observation is allowed and does not inflate the false-alarm rate. The last seven lines run a resetting drift detector on a separate stream. Its statistic stays at 1 through the first failure, climbs from the fourth observation, and raises an alarm at the seventh, when it passes the threshold of 20.
 
+![wald quickstart, captured from a real run](./assets/quickstart-demo.svg)
+
 A paired A/B test and e-BH multiple testing:
 
 ```bash
@@ -60,9 +62,9 @@ pairs=15 e_value=  71.501 lift CI=[0.060, 0.990] rejected=true
 e-BH discoveries at alpha 0.05: [0, 2, 4]
 ```
 
-![wald sequential e-process money shot](./assets/money-shot.svg)
+![wald early-stopping benchmark summary](./assets/money-shot.svg)
 
-![wald live terminal session](./assets/demo.svg)
+![wald benchmark, captured from a real run](./assets/demo.svg)
 
 ---
 
@@ -120,6 +122,14 @@ status = auditor.update_batch([1.0, 0.0, 1.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0])
 print(status.n, round(status.e_value, 3), status.rejected)
 ```
 
+Output:
+
+```text
+9 26.484 True
+```
+
+These are the first nine observations of the Rust quickstart stream, so the auditor rejects at the same point, t = 9, with the same e-value.
+
 Building the extension and the Python quickstart are covered in [docs/python-and-benchmark.md](./docs/python-and-benchmark.md).
 
 ---
@@ -171,11 +181,13 @@ Each library implements one mechanism for one decision an autonomous agent syste
 ## Documentation
 
 - [docs/README.md](./docs/README.md) is the index.
+- [docs/design.md](./docs/design.md) explains the problem, the mechanism, and the measured results, with the commands that reproduce each number.
 - [docs/e-processes.md](./docs/e-processes.md) covers the one-sample and two-sample tests, strategies, confidence sequences, and SLA mode.
 - [docs/detectors-and-ebh.md](./docs/detectors-and-ebh.md) covers the drift detectors and e-BH.
 - [docs/merging-and-lazy.md](./docs/merging-and-lazy.md) covers merging e-values and the lazy confidence sequence.
 - [docs/math.md](./docs/math.md) holds the mathematical specification.
-- [docs/python-and-benchmark.md](./docs/python-and-benchmark.md) covers the Python setup and how to reproduce the benchmark.
+- [docs/python-and-benchmark.md](./docs/python-and-benchmark.md) covers the Python setup, how to reproduce the benchmark, and how to regenerate the demo images.
+- [examples/README.md](./examples/README.md) lists every runnable Rust and Python example with its output.
 - [CHANGELOG.md](./CHANGELOG.md), [CONTRIBUTING.md](./CONTRIBUTING.md), and [SECURITY.md](./SECURITY.md).
 
 ---

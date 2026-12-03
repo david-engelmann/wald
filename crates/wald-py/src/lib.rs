@@ -1,3 +1,8 @@
+//! Python bindings for the `wald` crate, built with PyO3 and imported as the `wald` package.
+//!
+//! Each class here wraps the core type of the same name and forwards to it; see the `wald` crate
+//! documentation for the math and the parameter rules.
+
 use std::str::FromStr;
 
 use pyo3::exceptions::PyValueError;
@@ -15,6 +20,8 @@ fn to_py_err(err: WaldError) -> PyErr {
     PyValueError::new_err(err.to_string())
 }
 
+/// Python `AuditStatus`: a read-only snapshot of an `EProcess` or `TwoSampleEProcess` audit,
+/// wrapping `wald::AuditStatus`.
 #[pyclass(name = "AuditStatus", module = "wald", frozen, from_py_object)]
 #[derive(Debug, Clone)]
 pub struct PyAuditStatus {
@@ -72,6 +79,8 @@ impl PyAuditStatus {
     }
 }
 
+/// Python `DetectorStatus`: a read-only snapshot of a `ResettingEProcess` or
+/// `ShiryaevRobertsDetector`, wrapping `wald::DetectorStatus`.
 #[pyclass(name = "DetectorStatus", module = "wald", frozen, from_py_object)]
 #[derive(Debug, Clone)]
 pub struct PyDetectorStatus {
@@ -118,6 +127,8 @@ impl PyDetectorStatus {
     }
 }
 
+/// Python `EProcess`: an anytime-valid sequential mean audit with a confidence sequence,
+/// wrapping `wald::EProcess`.
 #[pyclass(name = "EProcess", module = "wald")]
 pub struct PyEProcess {
     inner: CoreEProcess,
@@ -224,6 +235,8 @@ impl PyEProcess {
     }
 }
 
+/// Python `LazyEProcess`: an `EProcess` that buffers observations and folds them when a status
+/// is read, wrapping `wald::LazyEProcess`.
 #[pyclass(name = "LazyEProcess", module = "wald")]
 pub struct PyLazyEProcess {
     inner: CoreLazyEProcess,
@@ -327,6 +340,8 @@ impl PyLazyEProcess {
     }
 }
 
+/// Python `TwoSampleEProcess`: an anytime-valid paired A/B test on observations in `[0, 1]`,
+/// wrapping `wald::TwoSampleEProcess`.
 #[pyclass(name = "TwoSampleEProcess", module = "wald")]
 pub struct PyTwoSampleEProcess {
     inner: CoreTwoSampleEProcess,
@@ -425,6 +440,8 @@ impl PyTwoSampleEProcess {
     }
 }
 
+/// Python `ResettingEProcess`: a CUSUM-style resetting change detector, wrapping
+/// `wald::ResettingEProcess`.
 #[pyclass(name = "ResettingEProcess", module = "wald")]
 pub struct PyResettingEProcess {
     inner: CoreResettingEProcess,
@@ -493,6 +510,8 @@ impl PyResettingEProcess {
     }
 }
 
+/// Python `ShiryaevRobertsDetector`: a Shiryaev-Roberts change detector, wrapping
+/// `wald::ShiryaevRobertsDetector`.
 #[pyclass(name = "ShiryaevRobertsDetector", module = "wald")]
 pub struct PyShiryaevRobertsDetector {
     inner: CoreShiryaevRobertsDetector,
