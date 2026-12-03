@@ -43,28 +43,40 @@ const SNAP_TWOSAMP: &[u8; 4] = b"VLT2";
 /// Errors returned by `wald` constructors, sequential updates, multiple testing, and snapshots.
 #[derive(Debug, Clone, PartialEq, Error)]
 pub enum WaldError {
+    /// `null_mean` is not finite or not strictly between 0 and 1.
     #[error("invalid null_mean: {0} (must be finite and strictly in (0, 1))")]
     InvalidNullMean(f64),
+    /// `null_margin` is not finite or not strictly between -1 and 1.
     #[error("invalid null_margin: {0} (must be finite and strictly in (-1, 1))")]
     InvalidNullMargin(f64),
+    /// `alpha` is not finite or not strictly between 0 and 1.
     #[error("invalid alpha: {0} (must be finite and strictly in (0, 1))")]
     InvalidAlpha(f64),
+    /// A detector threshold is not finite or not greater than 1.
     #[error("invalid threshold: {0} (must be finite and > 1.0)")]
     InvalidThreshold(f64),
+    /// `cs_grid_size` is neither 0 nor between 2 and 100000.
     #[error("invalid cs_grid_size: {0} (must be 0 or in [2, 100000])")]
     InvalidGridSize(usize),
+    /// A side string is not `"greater"`, `"less"`, or `"two_sided"`.
     #[error("invalid side: '{0}' (expected 'greater', 'less', or 'two_sided')")]
     InvalidSide(String),
+    /// A strategy string is not `"ons"`, `"kelly"`, or `"mixture"`.
     #[error("invalid strategy: '{0}' (expected 'ons', 'kelly', or 'mixture')")]
     InvalidStrategy(String),
+    /// An observation is not finite or lies outside [0, 1].
     #[error("invalid observation: {0} (must be finite and in [0, 1])")]
     InvalidObservation(f64),
+    /// An e-value passed to [`ebh_discoveries`] or [`merge_e_values`] is negative or not finite.
     #[error("invalid e-value at index {index}: {value} (must be finite and >= 0)")]
     InvalidEValue { index: usize, value: f64 },
+    /// A merge rule string is not `"average"` or `"product"`.
     #[error("invalid merge rule: '{0}' (expected 'average' or 'product')")]
     InvalidMergeRule(String),
+    /// [`merge_e_values`] was given an empty slice.
     #[error("cannot merge an empty set of e-values")]
     EmptyEValues,
+    /// A binary snapshot could not be decoded, with the reason given.
     #[error("invalid or corrupted binary snapshot: {0}")]
     InvalidSnapshot(&'static str),
 }
@@ -82,6 +94,7 @@ pub enum Side {
 }
 
 impl Side {
+    /// Lowercase name, the same string that `from_str` accepts.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
@@ -126,12 +139,16 @@ impl FromStr for Side {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Strategy {
+    /// Online Newton Step updates to the bet after each observation.
     Ons,
+    /// Plug-in Kelly fraction from the running mean and variance of past observations.
     Kelly,
+    /// Equal-weight mixture over 20 fixed bets spread up to the bet cap.
     Mixture,
 }
 
 impl Strategy {
+    /// Lowercase name, the same string that `from_str` accepts.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
@@ -188,6 +205,7 @@ pub enum MergeRule {
 }
 
 impl MergeRule {
+    /// The rule's string form, `"average"` or `"product"`.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
@@ -243,22 +261,34 @@ impl NeumaierSum {
 /// Anytime-valid sequential audit snapshot returned by [`EProcess`] and [`TwoSampleEProcess`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AuditStatus {
+    /// Number of observations consumed so far.
     pub n: usize,
+    /// Current e-process value `M_t`.
     pub e_value: f64,
+    /// Natural log of `e_value`.
     pub log_wealth: f64,
+    /// Largest e-process value seen at any time so far.
     pub max_e_value: f64,
+    /// Whether `max_e_value` has reached `1 / alpha`. Once true it stays true.
     pub rejected: bool,
+    /// Lower end of the anytime-valid confidence sequence. Fixed at 0 when `cs_grid_size` is 0.
     pub ci_low: f64,
+    /// Upper end of the anytime-valid confidence sequence. Fixed at 1 when `cs_grid_size` is 0.
     pub ci_high: f64,
 }
 
 /// Sequential change-detection snapshot returned by [`ResettingEProcess`] and [`ShiryaevRobertsDetector`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DetectorStatus {
+    /// Number of observations since construction or the last reset.
     pub n: usize,
+    /// Current detector statistic.
     pub e_value: f64,
+    /// Natural log of `e_value`.
     pub log_wealth: f64,
+    /// Largest detector statistic seen since construction or the last reset.
     pub max_e_value: f64,
+    /// Whether the current statistic is at or above the threshold.
     pub alarm: bool,
 }
 
@@ -1001,31 +1031,37 @@ impl EProcess {
         })
     }
 
+    /// Null mean `mu_0` given at construction.
     #[must_use]
     pub const fn null_mean(&self) -> f64 {
         self.null_mean
     }
 
+    /// Significance level given at construction.
     #[must_use]
     pub const fn alpha(&self) -> f64 {
         self.alpha
     }
 
+    /// Test direction given at construction.
     #[must_use]
     pub const fn side(&self) -> Side {
         self.side
     }
 
+    /// Betting strategy given at construction.
     #[must_use]
     pub const fn strategy(&self) -> Strategy {
         self.strategy
     }
 
+    /// Confidence-sequence grid size given at construction, 0 when disabled.
     #[must_use]
     pub const fn cs_grid_size(&self) -> usize {
         self.cs_grid_size
     }
 
+    /// Number of observations consumed.
     #[must_use]
     pub const fn n(&self) -> usize {
         self.n
@@ -1377,31 +1413,37 @@ impl LazyEProcess {
         })
     }
 
+    /// Null mean `mu_0` being tested.
     #[must_use]
     pub const fn null_mean(&self) -> f64 {
         self.inner.null_mean()
     }
 
+    /// Significance level `alpha`.
     #[must_use]
     pub const fn alpha(&self) -> f64 {
         self.inner.alpha()
     }
 
+    /// Alternative direction.
     #[must_use]
     pub const fn side(&self) -> Side {
         self.inner.side()
     }
 
+    /// Betting strategy.
     #[must_use]
     pub const fn strategy(&self) -> Strategy {
         self.inner.strategy()
     }
 
+    /// Confidence sequence grid size, 0 when disabled.
     #[must_use]
     pub const fn cs_grid_size(&self) -> usize {
         self.cs_grid_size
     }
 
+    /// Number of observations consumed, including buffered ones.
     #[must_use]
     pub const fn n(&self) -> usize {
         self.inner.n()
@@ -1707,31 +1749,37 @@ impl TwoSampleEProcess {
         Ok(Self { null_margin, inner })
     }
 
+    /// Null margin on `E[B - A]` given at construction.
     #[must_use]
     pub const fn null_margin(&self) -> f64 {
         self.null_margin
     }
 
+    /// Significance level given at construction.
     #[must_use]
     pub const fn alpha(&self) -> f64 {
         self.inner.alpha()
     }
 
+    /// Test direction given at construction.
     #[must_use]
     pub const fn side(&self) -> Side {
         self.inner.side()
     }
 
+    /// Betting strategy given at construction.
     #[must_use]
     pub const fn strategy(&self) -> Strategy {
         self.inner.strategy()
     }
 
+    /// Confidence-sequence grid size given at construction, 0 when disabled.
     #[must_use]
     pub const fn cs_grid_size(&self) -> usize {
         self.inner.cs_grid_size()
     }
 
+    /// Number of pairs consumed.
     #[must_use]
     pub const fn n(&self) -> usize {
         self.inner.n()
@@ -1785,6 +1833,7 @@ impl TwoSampleEProcess {
         Ok(self.status())
     }
 
+    /// Serialize the configuration and live state to a binary snapshot.
     #[must_use]
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut w = ByteWriter::with_magic(SNAP_TWOSAMP);
@@ -1795,6 +1844,7 @@ impl TwoSampleEProcess {
         w.buf
     }
 
+    /// Restore from a snapshot written by `to_bytes`.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, WaldError> {
         let mut r = ByteReader::new(bytes, SNAP_TWOSAMP)?;
         let null_margin = r.finite_f64()?;
@@ -1915,26 +1965,31 @@ impl ResettingEProcess {
         })
     }
 
+    /// Null mean `mu_0` given at construction.
     #[must_use]
     pub const fn null_mean(&self) -> f64 {
         self.null_mean
     }
 
+    /// Alarm threshold given at construction.
     #[must_use]
     pub const fn threshold(&self) -> f64 {
         self.threshold
     }
 
+    /// Test direction given at construction.
     #[must_use]
     pub const fn side(&self) -> Side {
         self.side
     }
 
+    /// Betting strategy given at construction.
     #[must_use]
     pub const fn strategy(&self) -> Strategy {
         self.strategy
     }
 
+    /// Number of observations since construction or the last reset.
     #[must_use]
     pub const fn n(&self) -> usize {
         self.n
@@ -1978,6 +2033,7 @@ impl ResettingEProcess {
         })
     }
 
+    /// Serialize the configuration and live state to a binary snapshot.
     #[must_use]
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut w = ByteWriter::with_magic(SNAP_RESET);
@@ -1999,6 +2055,7 @@ impl ResettingEProcess {
         w.buf
     }
 
+    /// Restore from a snapshot written by `to_bytes`.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, WaldError> {
         let mut r = ByteReader::new(bytes, SNAP_RESET)?;
         let null_mean = r.finite_f64()?;
@@ -2141,26 +2198,31 @@ impl ShiryaevRobertsDetector {
         })
     }
 
+    /// Null mean `mu_0` given at construction.
     #[must_use]
     pub const fn null_mean(&self) -> f64 {
         self.null_mean
     }
 
+    /// Alarm threshold given at construction.
     #[must_use]
     pub const fn threshold(&self) -> f64 {
         self.threshold
     }
 
+    /// Test direction given at construction.
     #[must_use]
     pub const fn side(&self) -> Side {
         self.side
     }
 
+    /// Betting strategy given at construction.
     #[must_use]
     pub const fn strategy(&self) -> Strategy {
         self.strategy
     }
 
+    /// Number of observations since construction or the last reset.
     #[must_use]
     pub const fn n(&self) -> usize {
         self.n
@@ -2204,6 +2266,7 @@ impl ShiryaevRobertsDetector {
         })
     }
 
+    /// Serialize the configuration and live state to a binary snapshot.
     #[must_use]
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut w = ByteWriter::with_magic(SNAP_SR);
@@ -2225,6 +2288,7 @@ impl ShiryaevRobertsDetector {
         w.buf
     }
 
+    /// Restore from a snapshot written by `to_bytes`.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, WaldError> {
         let mut r = ByteReader::new(bytes, SNAP_SR)?;
         let null_mean = r.finite_f64()?;

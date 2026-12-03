@@ -15,7 +15,7 @@ fn to_py_err(err: WaldError) -> PyErr {
     PyValueError::new_err(err.to_string())
 }
 
-#[pyclass(name = "AuditStatus", module = "wald", frozen)]
+#[pyclass(name = "AuditStatus", module = "wald", frozen, from_py_object)]
 #[derive(Debug, Clone)]
 pub struct PyAuditStatus {
     inner: CoreAuditStatus,
@@ -72,7 +72,7 @@ impl PyAuditStatus {
     }
 }
 
-#[pyclass(name = "DetectorStatus", module = "wald", frozen)]
+#[pyclass(name = "DetectorStatus", module = "wald", frozen, from_py_object)]
 #[derive(Debug, Clone)]
 pub struct PyDetectorStatus {
     inner: CoreDetectorStatus,
@@ -194,7 +194,7 @@ impl PyEProcess {
     fn update_batch(&mut self, py: Python<'_>, values: Vec<f64>) -> PyResult<PyAuditStatus> {
         let inner_ref = &mut self.inner;
         let inner = py
-            .allow_threads(|| inner_ref.update_batch(&values))
+            .detach(|| inner_ref.update_batch(&values))
             .map_err(to_py_err)?;
         Ok(PyAuditStatus { inner })
     }
@@ -202,7 +202,7 @@ impl PyEProcess {
     fn update_until_reject(&mut self, py: Python<'_>, values: Vec<f64>) -> PyResult<PyAuditStatus> {
         let inner_ref = &mut self.inner;
         let inner = py
-            .allow_threads(|| inner_ref.update_until_reject(&values))
+            .detach(|| inner_ref.update_until_reject(&values))
             .map_err(to_py_err)?;
         Ok(PyAuditStatus { inner })
     }
@@ -217,7 +217,7 @@ impl PyEProcess {
         Ok(Self { inner })
     }
 
-    fn __reduce__<'py>(&self, py: Python<'py>) -> PyResult<(PyObject, (Bound<'py, PyBytes>,))> {
+    fn __reduce__<'py>(&self, py: Python<'py>) -> PyResult<(Py<PyAny>, (Bound<'py, PyBytes>,))> {
         let cls = py.get_type::<Self>();
         let from_bytes = cls.getattr("from_bytes")?.unbind();
         Ok((from_bytes, (self.to_bytes(py),)))
@@ -320,7 +320,7 @@ impl PyLazyEProcess {
         Ok(Self { inner })
     }
 
-    fn __reduce__<'py>(&self, py: Python<'py>) -> PyResult<(PyObject, (Bound<'py, PyBytes>,))> {
+    fn __reduce__<'py>(&self, py: Python<'py>) -> PyResult<(Py<PyAny>, (Bound<'py, PyBytes>,))> {
         let cls = py.get_type::<Self>();
         let from_bytes = cls.getattr("from_bytes")?.unbind();
         Ok((from_bytes, (self.to_bytes(py),)))
@@ -403,7 +403,7 @@ impl PyTwoSampleEProcess {
     fn update_batch(&mut self, py: Python<'_>, pairs: Vec<(f64, f64)>) -> PyResult<PyAuditStatus> {
         let inner_ref = &mut self.inner;
         let inner = py
-            .allow_threads(|| inner_ref.update_batch(&pairs))
+            .detach(|| inner_ref.update_batch(&pairs))
             .map_err(to_py_err)?;
         Ok(PyAuditStatus { inner })
     }
@@ -418,7 +418,7 @@ impl PyTwoSampleEProcess {
         Ok(Self { inner })
     }
 
-    fn __reduce__<'py>(&self, py: Python<'py>) -> PyResult<(PyObject, (Bound<'py, PyBytes>,))> {
+    fn __reduce__<'py>(&self, py: Python<'py>) -> PyResult<(Py<PyAny>, (Bound<'py, PyBytes>,))> {
         let cls = py.get_type::<Self>();
         let from_bytes = cls.getattr("from_bytes")?.unbind();
         Ok((from_bytes, (self.to_bytes(py),)))
@@ -486,7 +486,7 @@ impl PyResettingEProcess {
         Ok(Self { inner })
     }
 
-    fn __reduce__<'py>(&self, py: Python<'py>) -> PyResult<(PyObject, (Bound<'py, PyBytes>,))> {
+    fn __reduce__<'py>(&self, py: Python<'py>) -> PyResult<(Py<PyAny>, (Bound<'py, PyBytes>,))> {
         let cls = py.get_type::<Self>();
         let from_bytes = cls.getattr("from_bytes")?.unbind();
         Ok((from_bytes, (self.to_bytes(py),)))
@@ -555,7 +555,7 @@ impl PyShiryaevRobertsDetector {
         Ok(Self { inner })
     }
 
-    fn __reduce__<'py>(&self, py: Python<'py>) -> PyResult<(PyObject, (Bound<'py, PyBytes>,))> {
+    fn __reduce__<'py>(&self, py: Python<'py>) -> PyResult<(Py<PyAny>, (Bound<'py, PyBytes>,))> {
         let cls = py.get_type::<Self>();
         let from_bytes = cls.getattr("from_bytes")?.unbind();
         Ok((from_bytes, (self.to_bytes(py),)))
@@ -565,7 +565,7 @@ impl PyShiryaevRobertsDetector {
 #[pyfunction]
 #[pyo3(signature = (e_values, alpha=0.05))]
 fn ebh_discoveries(py: Python<'_>, e_values: Vec<f64>, alpha: f64) -> PyResult<Vec<usize>> {
-    py.allow_threads(|| core_ebh_discoveries(&e_values, alpha))
+    py.detach(|| core_ebh_discoveries(&e_values, alpha))
         .map_err(to_py_err)
 }
 
@@ -573,7 +573,7 @@ fn ebh_discoveries(py: Python<'_>, e_values: Vec<f64>, alpha: f64) -> PyResult<V
 #[pyo3(signature = (e_values, rule="average"))]
 fn merge_e_values(py: Python<'_>, e_values: Vec<f64>, rule: &str) -> PyResult<f64> {
     let parsed = MergeRule::from_str(rule).map_err(to_py_err)?;
-    py.allow_threads(|| core_merge_e_values(&e_values, parsed))
+    py.detach(|| core_merge_e_values(&e_values, parsed))
         .map_err(to_py_err)
 }
 
