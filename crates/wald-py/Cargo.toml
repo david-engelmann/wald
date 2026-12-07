@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "Python bindings for wald anytime-valid sequential e-processes"
+description = "Python bindings for wald: stop AI evals and drift monitors early without inflating false alarms"
 publish = false
 
 [lib]

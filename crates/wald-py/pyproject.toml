@@ -5,12 +5,12 @@ build-backend = "maturin"
 [project]
 name = "wald"
 version = "0.4.0"
-description = "Anytime-valid betting e-processes, confidence sequences, and sequential resetting detectors"
+description = "Stop AI evals and drift monitors early without inflating false alarms"
 readme = "../../README.md"
 requires-python = ">=3.9"
 license = { file = "../../LICENSE" }
 authors = [{ name = "David Engelmann" }]
-keywords = ["e-process", "supermartingale", "confidence-sequence", "sequential-testing", "agent-economics"]
+keywords = ["ai-agents", "evaluation", "sequential-testing", "drift-detection", "statistics"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",

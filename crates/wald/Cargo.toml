@@ -6,9 +6,9 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 documentation = "https://docs.rs/wald"
-description = "Anytime-valid betting e-processes, confidence sequences, and sequential resetting detectors"
+description = "Stop AI evals and drift monitors early without inflating false alarms"
 readme = "../../README.md"
-keywords = ["statistics", "e-process", "supermartingale", "sequential", "confidence-sequence"]
+keywords = ["ai-agents", "evaluation", "sequential-testing", "drift-detection", "statistics"]
 categories = ["mathematics", "science", "algorithms"]
 
 [dependencies]

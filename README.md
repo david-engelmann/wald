@@ -1,6 +1,6 @@
 <div align="center">
 
-![wald, anytime-valid e-processes and sequential auditing](./assets/banner.jpg)
+![wald, stop AI evals early without inflating false alarms](./assets/banner.jpg)
 
 # wald
 
@@ -36,7 +36,7 @@ If you check a fixed-sample test (`z-test` or `p < 0.05`) after every batch of e
 | Shiryaev-Roberts (`scalepan` Q3) | n/a | 29.5% (6x over) | n/a | 100% |
 | Peeking z-test | 2,008 | **48.5%** (10x over) | **22.5%** (22x over) | 100% |
 
-*Numbers combine [`benchmarks/results/latest.json`](./benchmarks/results/latest.json) (sample sweep) and [`scalepan` Q3/R4](./benchmarks/results/latest.json) (200 clean streams).*
+*Numbers combine [`benchmarks/results/latest.json`](./benchmarks/results/latest.json) (sample sweep) and [`scalepan` Q3/R4](https://github.com/david-engelmann/scalepan/blob/main/docs/results.md) (200 clean streams).*
 
 **When it helps vs. when it does not:**
 - **Wins everywhere tested:** Replicated across `alpha` = `0.01`, `0.05`, and `0.10` in `scalepan` R4 with zero false-alarm inflation.

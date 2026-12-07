@@ -1,5 +1,7 @@
 # wald documentation
 
+Plain-English overview and quickstart live in [../README.md](../README.md).
+
 | Page | Read it for |
 | :--- | :--- |
 | [design.md](./design.md) | The problem wald solves, why it matters, the mechanism, and its measured results with the commands that reproduce them |
