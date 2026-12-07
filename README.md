@@ -6,6 +6,7 @@
 
 wald turns a stream of bounded eval scores into a betting e-process that you can check after every observation, rejecting the null hypothesis when the e-value reaches 1/alpha, with a false-alarm rate that stays at or below alpha no matter when you stop.
 
+[![CI](https://github.com/david-engelmann/wald/actions/workflows/ci.yml/badge.svg)](https://github.com/david-engelmann/wald/actions/workflows/ci.yml)
 [![unsafe forbidden](https://img.shields.io/badge/unsafe-forbidden-10B981?style=flat-square&logo=rust)](./crates/wald/src/lib.rs)
 [![License: MIT](https://img.shields.io/badge/license-MIT-06B6D4?style=flat-square)](./LICENSE)
 

@@ -13,6 +13,8 @@ __all__ = [
     "merge_e_values",
 ]
 
+__version__: str
+
 _SideName = Literal["greater", "less", "two_sided"]
 _StrategyName = Literal["ons", "kelly", "mixture"]
 _MergeRuleName = Literal["average", "product"]

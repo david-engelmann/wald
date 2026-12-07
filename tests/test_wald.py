@@ -365,3 +365,12 @@ def test_lazy_pickle_roundtrip_with_pending() -> None:
     assert restored.pending_observations == 25
     assert restored.status().e_value == lazy.status().e_value
     assert restored.status().ci_low == lazy.status().ci_low
+
+def test_version_and_repr() -> None:
+    import wald
+    assert wald.__version__ == "0.4.0"
+    assert "EProcess(" in repr(wald.EProcess(0.5))
+    assert "LazyEProcess(" in repr(wald.LazyEProcess(0.5))
+    assert "TwoSampleEProcess(" in repr(wald.TwoSampleEProcess())
+    assert "ResettingEProcess(" in repr(wald.ResettingEProcess(0.5))
+    assert "ShiryaevRobertsDetector(" in repr(wald.ShiryaevRobertsDetector(0.5))

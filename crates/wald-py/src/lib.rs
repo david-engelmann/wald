@@ -229,6 +229,16 @@ impl PyEProcess {
         Ok(Self { inner })
     }
 
+    fn __repr__(&self) -> String {
+        format!(
+            "EProcess(null_mean={}, alpha={}, n={}, rejected={})",
+            self.inner.null_mean(),
+            self.inner.alpha(),
+            self.inner.n(),
+            self.inner.is_rejected(),
+        )
+    }
+
     fn __reduce__<'py>(&self, py: Python<'py>) -> PyResult<(Py<PyAny>, (Bound<'py, PyBytes>,))> {
         let cls = py.get_type::<Self>();
         let from_bytes = cls.getattr("from_bytes")?.unbind();
@@ -334,6 +344,16 @@ impl PyLazyEProcess {
         Ok(Self { inner })
     }
 
+    fn __repr__(&self) -> String {
+        format!(
+            "LazyEProcess(null_mean={}, alpha={}, n={}, rejected={})",
+            self.inner.null_mean(),
+            self.inner.alpha(),
+            self.inner.n(),
+            self.inner.is_rejected(),
+        )
+    }
+
     fn __reduce__<'py>(&self, py: Python<'py>) -> PyResult<(Py<PyAny>, (Bound<'py, PyBytes>,))> {
         let cls = py.get_type::<Self>();
         let from_bytes = cls.getattr("from_bytes")?.unbind();
@@ -434,6 +454,15 @@ impl PyTwoSampleEProcess {
         Ok(Self { inner })
     }
 
+    fn __repr__(&self) -> String {
+        format!(
+            "TwoSampleEProcess(null_margin={}, alpha={}, n={})",
+            self.inner.null_margin(),
+            self.inner.alpha(),
+            self.inner.n(),
+        )
+    }
+
     fn __reduce__<'py>(&self, py: Python<'py>) -> PyResult<(Py<PyAny>, (Bound<'py, PyBytes>,))> {
         let cls = py.get_type::<Self>();
         let from_bytes = cls.getattr("from_bytes")?.unbind();
@@ -502,6 +531,15 @@ impl PyResettingEProcess {
     fn from_bytes(data: &[u8]) -> PyResult<Self> {
         let inner = CoreResettingEProcess::from_bytes(data).map_err(to_py_err)?;
         Ok(Self { inner })
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "ResettingEProcess(null_mean={}, threshold={}, n={})",
+            self.inner.null_mean(),
+            self.inner.threshold(),
+            self.inner.n(),
+        )
     }
 
     fn __reduce__<'py>(&self, py: Python<'py>) -> PyResult<(Py<PyAny>, (Bound<'py, PyBytes>,))> {
@@ -573,6 +611,15 @@ impl PyShiryaevRobertsDetector {
     fn from_bytes(data: &[u8]) -> PyResult<Self> {
         let inner = CoreShiryaevRobertsDetector::from_bytes(data).map_err(to_py_err)?;
         Ok(Self { inner })
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "ShiryaevRobertsDetector(null_mean={}, threshold={}, n={})",
+            self.inner.null_mean(),
+            self.inner.threshold(),
+            self.inner.n(),
+        )
     }
 
     fn __reduce__<'py>(&self, py: Python<'py>) -> PyResult<(Py<PyAny>, (Bound<'py, PyBytes>,))> {
