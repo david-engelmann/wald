@@ -24,10 +24,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - Upgraded `wald-py` Python bindings from `pyo3 0.24` to `pyo3 0.30.1` (`abi3-py39`), added `docs/` API reference and index, and refreshed `assets/demo.svg` via `docs/demo/capture.py`.
-- Renamed from `ville` to `wald` (David's ruling, 2026-11-28): the old
+- Renamed from a former project name to `wald` (David's ruling, 2026-11-28): the old
   PyPI name was taken by an unrelated package. Full rename of the repo,
   crates (`wald`, `wald-py`), Python package and module (`wald._wald`),
-  and the public error type (`VilleError` is now `WaldError`).
+  and the public error type (now `WaldError`).
   Ville's inequality and other scientific literature terms are
   unchanged. Binary snapshot magic bytes are unchanged, so
   `from_bytes` snapshots remain compatible.
