@@ -1,52 +1,52 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 440" width="960" height="440" role="img" aria-label="wald sequential e-process money shot">
-  <style>
-    .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; }
-    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-  </style>
-  <rect width="960" height="440" rx="16" fill="#0B0F17" stroke="#1E293B" stroke-width="1.5"/>
-  <text x="28" y="35" fill="#F8FAFC" class="sans" font-size="16" font-weight="700">wald: Anytime-Valid ONS Supermartingale &amp; Early Stopping</text>
-  <rect x="742" y="16" width="190" height="26" rx="13" fill="#083344" stroke="#06B6D4" stroke-width="1"/>
-  <text x="837" y="33" text-anchor="middle" fill="#67E8F9" class="mono" font-size="11" font-weight="700">-63.6% SAMPLES · 1.4% FP</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 480" width="1120" height="480" role="img" aria-label="wald sample savings and false alarm rate">
+  <rect width="1120" height="480" rx="16" fill="#0B1120"/>
+  <text x="28" y="38" fill="#F8FAFC" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="20" font-weight="700">wald: 64% Fewer Eval Samples While Holding the 5% False-Alarm Limit</text>
+  <text x="28" y="61" fill="#94A3B8" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="13">Eval early-stopping sweeps (wald latest.json) &amp; 200 clean streams at 5% limit (scalepan Q3)</text>
+  <rect x="928" y="20" width="164" height="32" rx="16" fill="#064E3B" fill-opacity="0.55" stroke="#10B981" stroke-width="1.2"/>
+  <text x="1010.0" y="40" text-anchor="middle" fill="#6EE7B7" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="700" letter-spacing="0.4">-64% EVAL SAMPLES</text>
 
-  <!-- Left Card -->
-  <rect x="24" y="54" width="446" height="362" rx="12" fill="#111827" stroke="#1F2937"/>
-  <text x="44" y="80" fill="#E2E8F0" class="sans" font-size="12.5" font-weight="600">Log-Wealth ln(M_t) vs Wald Threshold (H0: μ ≤ 0.15)</text>
-  <line x1="65" y1="345" x2="440" y2="345" stroke="#334155" stroke-width="1"/>
-  <line x1="65" y1="210.9" x2="440" y2="210.9" stroke="#10B981" stroke-width="2" stroke-dasharray="6,4"/>
-  <text x="438" y="202.9" text-anchor="end" fill="#6EE7B7" class="mono" font-size="10">Reject M_t ≥ 20 (α=0.05)</text>
-  <polyline points="69.7,311.4 74.4,311.4 79.1,317.4 83.8,322.0 88.4,325.4 93.1,327.7 97.8,329.0 102.5,329.4 107.2,329.4 111.9,329.4 116.6,333.2 121.2,336.2 125.9,338.5 130.6,340.0 135.3,341.0 140.0,341.3 144.7,341.3 149.4,341.3 154.1,341.3 158.8,341.3 163.4,344.0 168.1,345.0 172.8,345.0 177.5,341.9 182.2,327.9 186.9,332.6 191.6,315.2 196.2,294.0 200.9,300.9 205.6,307.3 210.3,285.5 215.0,261.0 219.7,269.1 224.4,243.4 229.1,215.7 233.8,225.2 238.4,196.7 243.1,166.5 247.8,134.9 252.5,146.6 257.2,157.7 261.9,126.4 266.6,137.9 271.2,148.8 275.9,159.3 280.6,129.1 285.3,139.9 290.0,150.2 294.7,120.3 299.4,110.0 304.1,110.0 308.8,110.0 313.4,110.0 318.1,110.0 322.8,110.0 327.5,110.0 332.2,110.0 336.9,110.0 341.6,110.0 346.2,110.0 350.9,110.0 355.6,110.0 360.3,110.0 365.0,110.0 369.7,110.0 374.4,110.0 379.1,110.0 383.8,110.0 388.4,110.0 393.1,110.0 397.8,110.0 402.5,110.0 407.2,110.0 411.9,110.0 416.6,110.0 421.2,110.0 425.9,110.0 430.6,110.0 435.3,110.0 440.0,110.0" fill="none" stroke="#06B6D4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="238.4" cy="196.7" r="5.5" fill="#10B981" stroke="#0B0F17" stroke-width="1.5"/>
-  <text x="246.4" y="214.7" fill="#6EE7B7" class="mono" font-size="11" font-weight="700">Early stop vs fixed N=200 (schematic)</text>
-  <text x="252" y="400" text-anchor="middle" fill="#94A3B8" class="sans" font-size="11">Sequential Stream Step t (True Failure Rate p = 0.36)</text>
+  <rect x="28" y="84" width="520" height="368" rx="12" fill="#111827" stroke="#1F2937" stroke-width="1.2"/>
+  <text x="50" y="114" fill="#F8FAFC" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="15" font-weight="700">Average Samples per Eval Sweep (Lower Is Better)</text>
 
-  <!-- Right Card -->
-  <rect x="490" y="54" width="446" height="362" rx="12" fill="#111827" stroke="#1F2937"/>
-  <text x="510" y="80" fill="#E2E8F0" class="sans" font-size="12.5" font-weight="600">41-Model Sweep: Sample Budget &amp; Boundary FP (p = 0.15)</text>
+  <text x="50" y="163" fill="#F8FAFC" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="13" font-weight="700">wald (e-process)</text>
+  <text x="50" y="179" fill="#64748B" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="11">Anytime-valid betting</text>
+  <rect x="210" y="152" width="228" height="24" rx="5" fill="#1E293B" fill-opacity="0.55"/>
+  <rect x="210" y="152" width="75.6" height="24" rx="5" fill="#10B981"/>
+  <text x="295.6" y="168" fill="#10B981" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="13" font-weight="700">2,984</text>
+  <text x="210" y="191" fill="#6EE7B7" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="11.5">-63.6% fewer samples than Fixed N=200</text>
+  <text x="50" y="245" fill="#94A3B8" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="13" font-weight="600">Fixed N = 200</text>
+  <text x="50" y="261" fill="#64748B" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="11">Run full sweep always</text>
+  <rect x="210" y="234" width="228" height="24" rx="5" fill="#1E293B" fill-opacity="0.55"/>
+  <rect x="210" y="234" width="207.7" height="24" rx="5" fill="#64748B"/>
+  <text x="427.7" y="250" fill="#F8FAFC" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="13" font-weight="700">8,200</text>
+  <text x="210" y="273" fill="#94A3B8" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="11.5">Holds 5% limit, wastes budget</text>
+  <text x="50" y="327" fill="#94A3B8" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="13" font-weight="600">Naive Peeking Z-Test</text>
+  <text x="50" y="343" fill="#64748B" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="11">Unadjusted stopping</text>
+  <rect x="210" y="316" width="228" height="24" rx="5" fill="#1E293B" fill-opacity="0.55"/>
+  <rect x="210" y="316" width="50.9" height="24" rx="5" fill="#EF4444"/>
+  <text x="270.9" y="332" fill="#FCA5A5" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="13" font-weight="700">2,008</text>
+  <text x="210" y="355" fill="#FCA5A5" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="11.5">Fewer samples only by exploding false alarms (see right)</text>
+  <rect x="572" y="84" width="520" height="368" rx="12" fill="#111827" stroke="#1F2937" stroke-width="1.2"/>
+  <text x="594" y="114" fill="#F8FAFC" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="15" font-weight="700">False-Alarm Rate on Clean Streams (5% Target Limit)</text>
 
-  <text x="514" y="132" fill="#F8FAFC" class="sans" font-size="12" font-weight="700">wald (ONS)</text>
-  <rect x="620" y="116" width="102" height="22" rx="4" fill="#06B6D4"/>
-  <text x="730" y="132" fill="#67E8F9" class="mono" font-size="11" font-weight="700">2,984 / sweep (-63.6%)</text>
-
-  <text x="514" y="176" fill="#CBD5E1" class="sans" font-size="12">Fixed N=200</text>
-  <rect x="620" y="160" width="280" height="22" rx="4" fill="#475569"/>
-  <text x="892" y="175" text-anchor="end" fill="#F8FAFC" class="mono" font-size="11">8,200 / sweep</text>
-
-  <text x="514" y="220" fill="#CBD5E1" class="sans" font-size="12">Naive Peek</text>
-  <rect x="620" y="204" width="69" height="22" rx="4" fill="#EF4444" fill-opacity="0.7"/>
-  <text x="698" y="220" fill="#FCA5A5" class="mono" font-size="11">2,008 / sweep (BROKEN α!)</text>
-
-  <line x1="514" y1="252" x2="914" y2="252" stroke="#1F2937" stroke-width="1.5"/>
-  <text x="514" y="278" fill="#E2E8F0" class="sans" font-size="12" font-weight="600">Anytime False-Positive Rate at Boundary (Target ≤ 5.0%)</text>
-
-  <text x="514" y="314" fill="#F8FAFC" class="sans" font-size="12" font-weight="700">wald (ONS)</text>
-  <rect x="620" y="300" width="14" height="18" rx="3" fill="#10B981"/>
-  <text x="642" y="314" fill="#6EE7B7" class="mono" font-size="11" font-weight="700">1.40% FP (Valid ≤ 5.0%)</text>
-
-  <text x="514" y="346" fill="#CBD5E1" class="sans" font-size="12">Fixed N=200</text>
-  <rect x="620" y="332" width="50" height="18" rx="3" fill="#64748B"/>
-  <text x="678" y="346" fill="#CBD5E1" class="mono" font-size="11">5.00% FP (No early stop)</text>
-
-  <text x="514" y="378" fill="#FCA5A5" class="sans" font-size="12" font-weight="700">Naive Peek</text>
-  <rect x="620" y="364" width="266" height="18" rx="3" fill="#EF4444"/>
-  <text x="880" y="377" text-anchor="end" fill="#FFF" class="mono" font-size="11" font-weight="700">26.60% FP (5.3x violation!)</text>
+  <line x1="764.7" y1="156" x2="764.7" y2="388" stroke="#6EE7B7" stroke-width="1.8" stroke-dasharray="5,4"/>
+  <text x="770.7" y="152" fill="#6EE7B7" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="700">5% limit</text>
+  <text x="594" y="179" fill="#F8FAFC" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="13" font-weight="700">wald (e-process)</text>
+  <text x="594" y="195" fill="#64748B" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="11">Stays under 5% limit</text>
+  <rect x="748" y="168" width="184" height="24" rx="5" fill="#1E293B" fill-opacity="0.55"/>
+  <rect x="748" y="168" width="13.4" height="24" rx="5" fill="#10B981"/>
+  <text x="771.4" y="184" fill="#10B981" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="13" font-weight="700">4.0%  PASS</text>
+  <text x="748" y="207" fill="#6EE7B7" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="11.5">Also 0.5% at strict 1% limit (scalepan R4)</text>
+  <text x="594" y="257" fill="#94A3B8" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="13" font-weight="600">Shiryaev-Roberts</text>
+  <text x="594" y="273" fill="#64748B" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="11">Sequential detector</text>
+  <rect x="748" y="246" width="184" height="24" rx="5" fill="#1E293B" fill-opacity="0.55"/>
+  <rect x="748" y="246" width="98.7" height="24" rx="5" fill="#F59E0B"/>
+  <text x="856.7" y="262" fill="#F59E0B" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="13" font-weight="700">29.5%  (6x over)</text>
+  <text x="594" y="335" fill="#94A3B8" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="13" font-weight="600">Peeking Z-Test</text>
+  <text x="594" y="351" fill="#64748B" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="11">Repeated z-checks</text>
+  <rect x="748" y="324" width="184" height="24" rx="5" fill="#1E293B" fill-opacity="0.55"/>
+  <rect x="748" y="324" width="162.3" height="24" rx="5" fill="#EF4444"/>
+  <text x="920.3" y="340" fill="#FCA5A5" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="13" font-weight="700">48.5%  (10x over)</text>
+  <text x="748" y="363" fill="#FCA5A5" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="11.5">Alarms on nearly half of completely clean models</text>
+  <text x="594" y="432" fill="#94A3B8" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="12">All three detectors catch 100% of shifted streams; only wald keeps clean streams clean.</text>
 </svg>
