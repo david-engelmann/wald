@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Bounded `EProcess::from_bytes` and `LazyEProcess::from_bytes` grid/pending vector pre-allocations by remaining wire bytes with a corrupt-header regression test.
+
 ### Added
 - Phase 1 correctness hardening (brief §5, gates G1–G4):
   `crates/wald/tests/phase1_oracles.rs` (9 tests) checks anytime

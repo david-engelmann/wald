@@ -285,3 +285,13 @@ fn validation_errors_are_structured() {
     assert!("sideways".parse::<Side>().is_err());
     assert!("aggressive".parse::<Strategy>().is_err());
 }
+
+#[test]
+fn snapshot_rejects_inflated_grid_size_header() {
+    let ep = EProcess::new(0.5, 0.05, Side::Greater, Strategy::Ons, 16).unwrap();
+    let mut bytes = ep.to_bytes();
+    // Overwrite cs_grid_size (at offset 4 + 8 + 8 + 1 + 1 = 22) with 99_999 and truncate grid bytes.
+    bytes[22..30].copy_from_slice(&99_999_u64.to_le_bytes());
+    bytes.truncate(128);
+    assert!(EProcess::from_bytes(&bytes).is_err());
+}

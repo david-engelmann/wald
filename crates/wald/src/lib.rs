@@ -1274,6 +1274,11 @@ impl EProcess {
         if active_lo > active_hi || active_hi > expected_len {
             return Err(WaldError::InvalidSnapshot("invalid active grid bounds"));
         }
+        if expected_len.saturating_mul(32) > bytes.len().saturating_sub(r.pos) {
+            return Err(WaldError::InvalidSnapshot(
+                "grid length exceeds remaining bytes",
+            ));
+        }
         let mut interior_grid = Vec::with_capacity(expected_len);
         for _ in 0..expected_len {
             interior_grid.push(InteriorGridPoint::read_from(&mut r, strategy)?);
@@ -1652,6 +1657,11 @@ impl LazyEProcess {
             return Err(WaldError::InvalidSnapshot("invalid active grid bounds"));
         }
         let strategy = inner.strategy();
+        if expected_len.saturating_mul(32) > bytes.len().saturating_sub(r.pos) {
+            return Err(WaldError::InvalidSnapshot(
+                "grid length exceeds remaining bytes",
+            ));
+        }
         let mut interior_grid = Vec::with_capacity(expected_len);
         for _ in 0..expected_len {
             interior_grid.push(InteriorGridPoint::read_from(&mut r, strategy)?);
@@ -1663,6 +1673,11 @@ impl LazyEProcess {
         if pending_count > inner.n() {
             return Err(WaldError::InvalidSnapshot(
                 "pending buffer exceeds observations consumed",
+            ));
+        }
+        if pending_count.saturating_mul(8) > bytes.len().saturating_sub(r.pos) {
+            return Err(WaldError::InvalidSnapshot(
+                "pending count exceeds remaining bytes",
             ));
         }
         let mut pending = Vec::with_capacity(pending_count.min(1_000_000));
