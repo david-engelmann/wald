@@ -5,7 +5,7 @@ build-backend = "maturin"
 [project]
 name = "wald"
 version = "0.4.0"
-description = "Early stopping for evals without false-alarm inflation"
+description = "Early stopping for AI evals and drift monitors using anytime-valid sequential e-processes"
 readme = "../../README.md"
 requires-python = ">=3.9"
 license = { file = "../../LICENSE" }
