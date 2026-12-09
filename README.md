@@ -9,6 +9,7 @@
 [![CI](https://github.com/david-engelmann/wald/actions/workflows/ci.yml/badge.svg)](https://github.com/david-engelmann/wald/actions/workflows/ci.yml)
 [![crates.io](https://img.shields.io/crates/v/wald?style=flat-square&color=F59E0B)](https://crates.io/crates/wald)
 [![docs.rs](https://img.shields.io/docsrs/wald?style=flat-square)](https://docs.rs/wald)
+[![PyPI](https://img.shields.io/pypi/v/wald-ai?style=flat-square&color=3776AB)](https://pypi.org/project/wald-ai/)
 [![Python 3.9+](https://img.shields.io/badge/python-3.9%2B%20(abi3)-3776AB?style=flat-square&logo=python&logoColor=white)](./crates/wald-py/pyproject.toml)
 [![unsafe forbidden](https://img.shields.io/badge/unsafe-forbidden-10B981?style=flat-square&logo=rust)](./crates/wald/src/lib.rs)
 [![License: MIT](https://img.shields.io/badge/license-MIT-F59E0B?style=flat-square)](./LICENSE)
@@ -100,7 +101,11 @@ wald = "0.4"
 
 **Python 3.9+** (`crates/wald-py`):
 
-Prebuilt wheels for Linux (`x86_64`, `aarch64`), macOS (`x86_64`, `aarch64`), and Windows (`x64`) are attached to [GitHub Releases](https://github.com/david-engelmann/wald/releases/latest). Or build from source:
+```sh
+pip install wald-ai
+```
+
+Installs from PyPI as `wald-ai` and imports as `import wald`. Prebuilt wheels for Linux (`x86_64`, `aarch64`), macOS (`x86_64`, `aarch64`), and Windows (`x64`) are also attached to [GitHub Releases](https://github.com/david-engelmann/wald/releases/latest). Or build from source:
 
 ```sh
 python3 -m venv .venv
