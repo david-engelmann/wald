@@ -36,6 +36,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   unchanged. Binary snapshot magic bytes are unchanged, so
   `from_bytes` snapshots remain compatible.
 
+## [0.4.1] - 2026-12-08
+
+### Changed
+- Publish the Python bindings to PyPI under distribution name `wald-ai` (still imported in Python as `import wald`), matching Rust crate `wald` on `crates.io`.
+- Enable GitHub Actions OIDC Trusted Publishing for both `crates.io` and PyPI in `.github/workflows/release.yml`.
+
 ## [0.4.0] - 2026-11-30
 
 ### Added
