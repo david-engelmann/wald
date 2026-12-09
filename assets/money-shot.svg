@@ -25,7 +25,7 @@
   <rect x="210" y="316" width="228" height="24" rx="5" fill="#1E293B" fill-opacity="0.55"/>
   <rect x="210" y="316" width="50.9" height="24" rx="5" fill="#EF4444"/>
   <text x="270.9" y="332" fill="#FCA5A5" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="13" font-weight="700">2,008</text>
-  <text x="210" y="355" fill="#FCA5A5" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="11.5">Fewer samples only by exploding false alarms (see right)</text>
+  <text x="210" y="355" fill="#FCA5A5" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="11.5">Fewer samples only via 48.5% false alarms (see right)</text>
   <rect x="572" y="84" width="520" height="368" rx="12" fill="#111827" stroke="#1F2937" stroke-width="1.2"/>
   <text x="594" y="114" fill="#F8FAFC" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, sans-serif" font-size="15" font-weight="700">False-Alarm Rate on Clean Streams (5% Target Limit)</text>
 

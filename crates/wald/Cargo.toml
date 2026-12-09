@@ -6,7 +6,6 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 documentation = "https://docs.rs/wald"
-homepage = "https://github.com/david-engelmann/wald"
 description = "Early stopping for AI evals and drift monitors using anytime-valid sequential e-processes"
 readme = "../../README.md"
 keywords = ["ai-agents", "evaluation", "sequential-testing", "drift-detection", "statistics"]

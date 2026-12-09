@@ -5,7 +5,42 @@ All notable changes to `wald` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.4.4] - 2026-12-09
+
+### Fixed
+- Removed the redundant `package.homepage` key from `crates/wald/Cargo.toml` to eliminate the Cargo manifest warning.
+- Tightened margin spacing on the Naive Peeking Z-Test callout in `assets/money-shot.svg`.
+
+### Documentation
+- Added `pip install wald-ai` install guidance and fixed the provenance link in `docs/python-and-benchmark.md`.
+
+## [0.4.3] - 2026-12-09
+
+### Documentation
+- Added one-line `pip install wald-ai` and `cargo add wald` install commands to the top of the `README.md` quickstart, `docs/README.md`, and `docs.rs` crate docs.
+
+## [0.4.2] - 2026-12-08
+
+### Fixed
+- Switched relative `README.md` asset and documentation links to canonical GitHub URLs so images and links render on `crates.io` and PyPI.
+
+### Changed
+- Added `homepage` metadata to `crates/wald/Cargo.toml` and updated `Cargo.lock` (`serde` / `serde_core` `1.0.230` and `serde_json` `1.0.157`).
+
+## [0.4.1] - 2026-12-08
+
+### Changed
+- Publish the Python bindings to PyPI under distribution name `wald-ai` (still imported in Python as `import wald`), matching Rust crate `wald` on `crates.io`.
+- Enable GitHub Actions OIDC Trusted Publishing for both `crates.io` and PyPI in `.github/workflows/release.yml`.
+- Launch-readiness packaging & polish: `crates/wald/LICENSE` for clean `.crate` archives, Python package `__version__`, live CI badge in `README.md`, automated GitHub Release artifact upload in `release.yml`, `__repr__` across stateful Python classes.
+- Upgraded `wald-py` Python bindings from `pyo3 0.24` to `pyo3 0.30.1` (`abi3-py39`), added `docs/` API reference and index, and refreshed `assets/demo.svg` via `docs/demo/capture.py`.
+- Renamed from a former project name to `wald` (David's ruling, 2026-11-28): the old
+  PyPI name was taken by an unrelated package. Full rename of the repo,
+  crates (`wald`, `wald-py`), Python package and module (`wald._wald`),
+  and the public error type (now `WaldError`).
+  Ville's inequality and other scientific literature terms are
+  unchanged. Binary snapshot magic bytes are unchanged, so
+  `from_bytes` snapshots remain compatible.
 
 ### Fixed
 - Bounded `EProcess::from_bytes` and `LazyEProcess::from_bytes` grid/pending vector pre-allocations by remaining wire bytes with a corrupt-header regression test.
@@ -24,36 +59,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   equivalence, two-sample identity vs shift behaviour, and a
   10,000-mutation `from_bytes` fuzz that must never panic. Test
   counts: **14 Rust** (5 unit + 9 integration), **16 Python**.
-
-### Changed
-- Launch-readiness packaging & polish: `crates/wald/LICENSE` for clean `.crate` archives, Python package `__version__`, live CI badge in `README.md`, automated GitHub Release artifact upload in `release.yml`, `__repr__` across stateful Python classes.
-- Upgraded `wald-py` Python bindings from `pyo3 0.24` to `pyo3 0.30.1` (`abi3-py39`), added `docs/` API reference and index, and refreshed `assets/demo.svg` via `docs/demo/capture.py`.
-- Renamed from a former project name to `wald` (David's ruling, 2026-11-28): the old
-  PyPI name was taken by an unrelated package. Full rename of the repo,
-  crates (`wald`, `wald-py`), Python package and module (`wald._wald`),
-  and the public error type (now `WaldError`).
-  Ville's inequality and other scientific literature terms are
-  unchanged. Binary snapshot magic bytes are unchanged, so
-  `from_bytes` snapshots remain compatible.
-
-## [0.4.3] - 2026-12-09
-
-### Documentation
-- Added one-line `pip install wald-ai` and `cargo add wald` install commands to the top of the `README.md` quickstart, `docs/README.md`, and `docs.rs` crate docs.
-
-## [0.4.2] - 2026-12-08
-
-### Fixed
-- Switched relative `README.md` asset and documentation links to canonical GitHub URLs so images and links render on `crates.io` and PyPI.
-
-### Changed
-- Added `homepage` metadata to `crates/wald/Cargo.toml` and updated `Cargo.lock` (`serde` / `serde_core` `1.0.230` and `serde_json` (`1.0.157`)).
-
-## [0.4.1] - 2026-12-08
-
-### Changed
-- Publish the Python bindings to PyPI under distribution name `wald-ai` (still imported in Python as `import wald`), matching Rust crate `wald` on `crates.io`.
-- Enable GitHub Actions OIDC Trusted Publishing for both `crates.io` and PyPI in `.github/workflows/release.yml`.
 
 ## [0.4.0] - 2026-11-30
 

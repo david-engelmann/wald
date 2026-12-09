@@ -12,7 +12,7 @@ from ._wald import (
     merge_e_values,
 )
 
-__version__ = "0.4.3"
+__version__ = "0.4.4"
 
 __all__ = [
     "AuditStatus",

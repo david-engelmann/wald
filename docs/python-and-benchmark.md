@@ -1,5 +1,11 @@
 # Python setup and benchmark
 
+## Install
+
+```sh
+pip install wald-ai   # Python 3.9+ (imports as `import wald`)
+```
+
 ## Build the extension
 
 From a clone, with Python 3.9 or later and a Rust toolchain:
@@ -51,7 +57,7 @@ The script audits 41 simulated models with failure rates from 8 to 65 percent ac
 | Naive z-peeking | From the tenth rollout on, run a one-sided z-test after every rollout and stop at the first rejection |
 | wald (ONS e-process) | Stop when the e-value reaches 1/alpha |
 
-The table and the sample-reduction line are deterministic and should match the README exactly. The runtime and wall time lines depend on the machine. The README provenance block records the machine and toolchain behind its timings, and [benchmarks/results/latest.json](../benchmarks/results/latest.json) holds the raw runs.
+The table and the sample-reduction line are deterministic and should match the README exactly. The runtime and wall time lines depend on the machine. [benchmarks/results/latest.json](../benchmarks/results/latest.json) records the machine, toolchain, and raw runs.
 
 ## Regenerate the demo images
 
