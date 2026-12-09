@@ -36,6 +36,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   unchanged. Binary snapshot magic bytes are unchanged, so
   `from_bytes` snapshots remain compatible.
 
+## [0.4.3] - 2026-12-09
+
+### Documentation
+- Added one-line `pip install wald-ai` and `cargo add wald` install commands to the top of the `README.md` quickstart, `docs/README.md`, and `docs.rs` crate docs.
+
 ## [0.4.2] - 2026-12-08
 
 ### Fixed

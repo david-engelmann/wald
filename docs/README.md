@@ -2,6 +2,13 @@
 
 Plain-English overview and quickstart live in [../README.md](../README.md).
 
+## Install
+
+```sh
+pip install wald-ai   # Python 3.9+ (imports as `import wald`)
+cargo add wald      # Rust
+```
+
 | Page | Read it for |
 | :--- | :--- |
 | [design.md](./design.md) | The problem wald solves, why it matters, the mechanism, and its measured results with the commands that reproduce them |

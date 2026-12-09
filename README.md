@@ -47,6 +47,11 @@ If you check a fixed-sample test (`z-test` or `p < 0.05`) after every batch of e
 
 ## 30-Second Quickstart
 
+```sh
+pip install wald-ai   # Python 3.9+ (imports as `import wald`)
+cargo add wald      # Rust
+```
+
 **Rust:**
 
 ```sh

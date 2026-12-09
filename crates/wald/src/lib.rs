@@ -7,6 +7,14 @@
 //! `X_t in [0, 1]` using strictly predictable betting fractions (`ons`, `kelly`, `mixture`),
 //! guaranteeing `P_{H_0}(exists t >= 1 : M_t >= 1 / alpha) <= alpha` by Ville's inequality.
 //!
+//! # Install
+//!
+//! ```sh
+//! cargo add wald
+//! ```
+//!
+//! Python bindings are available via `pip install wald-ai` (`import wald`).
+//!
 //! # Quickstart
 //!
 //! ```rust
