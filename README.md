@@ -1,6 +1,6 @@
 <div align="center">
 
-![wald, stop AI evals early without inflating false alarms](./assets/banner.jpg)
+![wald, stop AI evals early without inflating false alarms](https://raw.githubusercontent.com/david-engelmann/wald/main/assets/banner.jpg)
 
 # wald
 
@@ -10,9 +10,9 @@
 [![crates.io](https://img.shields.io/crates/v/wald?style=flat-square&color=F59E0B)](https://crates.io/crates/wald)
 [![docs.rs](https://img.shields.io/docsrs/wald?style=flat-square)](https://docs.rs/wald)
 [![PyPI](https://img.shields.io/pypi/v/wald-ai?style=flat-square&color=3776AB)](https://pypi.org/project/wald-ai/)
-[![Python 3.9+](https://img.shields.io/badge/python-3.9%2B%20(abi3)-3776AB?style=flat-square&logo=python&logoColor=white)](./crates/wald-py/pyproject.toml)
-[![unsafe forbidden](https://img.shields.io/badge/unsafe-forbidden-10B981?style=flat-square&logo=rust)](./crates/wald/src/lib.rs)
-[![License: MIT](https://img.shields.io/badge/license-MIT-F59E0B?style=flat-square)](./LICENSE)
+[![Python 3.9+](https://img.shields.io/badge/python-3.9%2B%20(abi3)-3776AB?style=flat-square&logo=python&logoColor=white)](https://github.com/david-engelmann/wald/blob/main/crates/wald-py/pyproject.toml)
+[![unsafe forbidden](https://img.shields.io/badge/unsafe-forbidden-10B981?style=flat-square&logo=rust)](https://github.com/david-engelmann/wald/blob/main/crates/wald/src/lib.rs)
+[![License: MIT](https://img.shields.io/badge/license-MIT-F59E0B?style=flat-square)](https://github.com/david-engelmann/wald/blob/main/LICENSE)
 
 [**The Problem**](#the-problem) · [**Did It Work?**](#did-it-actually-work) · [**Quickstart**](#30-second-quickstart) · [**Docs**](#install--docs)
 
@@ -30,7 +30,7 @@ If you check a fixed-sample test (`z-test` or `p < 0.05`) after every batch of e
 
 **Yes, completely: 64% fewer eval samples than Fixed N=200 while holding false alarms at 4.0% (vs 48.5% for a peeking z-test).**
 
-![wald sample savings and false alarm rate](./assets/money-shot.svg)
+![wald sample savings and false alarm rate](https://raw.githubusercontent.com/david-engelmann/wald/main/assets/money-shot.svg)
 
 | Monitor | Samples per Sweep | False Alarms at 5% Target | False Alarms at 1% Target | Detects Real Shifts? |
 | :--- | :--- | :--- | :--- | :--- |
@@ -39,7 +39,7 @@ If you check a fixed-sample test (`z-test` or `p < 0.05`) after every batch of e
 | Shiryaev-Roberts (`scalepan` Q3) | n/a | 29.5% (6x over) | n/a | 100% |
 | Peeking z-test | 2,008 | **48.5%** (10x over) | **22.5%** (22x over) | 100% |
 
-*Numbers combine [`benchmarks/results/latest.json`](./benchmarks/results/latest.json) (sample sweep) and [`scalepan` Q3/R4](https://github.com/david-engelmann/scalepan/blob/main/docs/results.md) (200 clean streams).*
+*Numbers combine [`benchmarks/results/latest.json`](https://github.com/david-engelmann/wald/blob/main/benchmarks/results/latest.json) (sample sweep) and [`scalepan` Q3/R4](https://github.com/david-engelmann/scalepan/blob/main/docs/results.md) (200 clean streams).*
 
 **When it helps vs. when it does not:**
 - **Wins everywhere tested:** Replicated across `alpha` = `0.01`, `0.05`, and `0.10` in `scalepan` R4 with zero false-alarm inflation.
@@ -80,7 +80,7 @@ print(status.n, round(status.e_value, 3), status.rejected)  # stops safely on sa
 <details>
 <summary>Terminal session recording</summary>
 
-![wald live terminal session](./assets/demo.svg)
+![wald live terminal session](https://raw.githubusercontent.com/david-engelmann/wald/main/assets/demo.svg)
 
 </details>
 
@@ -114,10 +114,10 @@ python3 -m venv .venv
 ```
 
 **Documentation:**
-- [Design overview](./docs/design.md): When to use EProcess vs shift detectors vs multi-stream FDR
-- [Math & e-processes](./docs/math.md): How betting supermartingales stay valid under optional stopping
-- [Shift detectors & e-BH](./docs/detectors-and-ebh.md): Detecting sudden regressions and combining many metrics
-- [Benchmark JSON](./benchmarks/results/latest.json): Full sample-reduction and lazy interval data
+- [Design overview](https://github.com/david-engelmann/wald/blob/main/docs/design.md): When to use EProcess vs shift detectors vs multi-stream FDR
+- [Math & e-processes](https://github.com/david-engelmann/wald/blob/main/docs/math.md): How betting supermartingales stay valid under optional stopping
+- [Shift detectors & e-BH](https://github.com/david-engelmann/wald/blob/main/docs/detectors-and-ebh.md): Detecting sudden regressions and combining many metrics
+- [Benchmark JSON](https://github.com/david-engelmann/wald/blob/main/benchmarks/results/latest.json): Full sample-reduction and lazy interval data
 
 ## The Agent Economics Suite
 
@@ -138,4 +138,4 @@ python3 -m venv .venv
 
 ## License
 
-MIT. Copyright (c) 2026 David Engelmann. See [LICENSE](./LICENSE).
+MIT. Copyright (c) 2026 David Engelmann. See [LICENSE](https://github.com/david-engelmann/wald/blob/main/LICENSE).
