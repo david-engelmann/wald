@@ -5,6 +5,13 @@ All notable changes to `wald` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-12-10
+
+### Added
+- Added `wald::cli` module (`CliConfig`, `CliReport`, `CliTest`, `CliVerdict`, `evaluate_history`, `parse_jsonl_observations`) and `wald` CLI binary reading JSONL pass/fail histories (`{"pass": bool}`, `{"failed": bool}`, numeric scores) and printing JSON verdicts (`regressed`, `healthy`, `undecided`) with documented exit codes (`0` healthy, `2` regressed, `3` undecided, `1` error).
+- Added matching `wald` `console_scripts` CLI wrapper in `wald-ai` (`wald.cli:main`).
+- Added `crates/wald/tests/cli_acceptance.rs` verifying `<= 5%` boundary Type-I error at `p0=0.15`, `<=` sample count vs reject-only SPRT on the 41-model sweep via valid reverse-eprocess futility stopping, CLI subprocess exit codes, and `README.md` Rust doctest coverage in CI.
+
 ## [0.4.4] - 2026-12-09
 
 ### Fixed
@@ -46,7 +53,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bounded `EProcess::from_bytes` and `LazyEProcess::from_bytes` grid/pending vector pre-allocations by remaining wire bytes with a corrupt-header regression test.
 
 ### Added
-- Phase 1 correctness hardening (brief §5, gates G1–G4):
+- Phase 1 correctness hardening (brief §5, gates G1-G4):
   `crates/wald/tests/phase1_oracles.rs` (9 tests) checks anytime
   Type-I error control across 2,000 seeds x 3 strategies x 3
   sides under the null (Ville bound alpha + 4 Monte Carlo standard
@@ -120,7 +127,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.2.0] - 2026-11-27
 
 ### Added
-- Monotonically shrinking intersection confidence sequences ($C_t^{\cap}$) with dead-grid pruning and `update_until_reject` early-halt batching (`~20x–100x` speedup on sequential sweeps).
+- Monotonically shrinking intersection confidence sequences ($C_t^{\cap}$) with dead-grid pruning and `update_until_reject` early-halt batching (`~20x-100x` speedup on sequential sweeps).
 - Paired two-sample sequential A/B test supermartingale (`TwoSampleEProcess`) over bounded outcomes.
 - Stationary average-run-length optimal `ShiryaevRobertsDetector` alongside CUSUM `ResettingEProcess`.
 - Wang & Ramdas (2022) `ebh_discoveries` False Discovery Rate control under arbitrary dependence.

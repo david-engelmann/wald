@@ -3,6 +3,7 @@ from __future__ import annotations
 import math
 import pickle
 import random
+from pathlib import Path
 from typing import Literal
 import pytest
 
@@ -368,9 +369,22 @@ def test_lazy_pickle_roundtrip_with_pending() -> None:
 
 def test_version_and_repr() -> None:
     import wald
-    assert wald.__version__ == "0.4.4"
+    assert wald.__version__ == "0.5.0"
     assert "EProcess(" in repr(wald.EProcess(0.5))
     assert "LazyEProcess(" in repr(wald.LazyEProcess(0.5))
     assert "TwoSampleEProcess(" in repr(wald.TwoSampleEProcess())
     assert "ResettingEProcess(" in repr(wald.ResettingEProcess(0.5))
     assert "ShiryaevRobertsDetector(" in repr(wald.ShiryaevRobertsDetector(0.5))
+
+
+def test_cli_jsonl_exit_codes(tmp_path: Path) -> None:
+    from wald import cli
+    bad = tmp_path / "bad.jsonl"
+    bad.write_text('{"pass": false}\n' * 25, encoding="utf-8")
+    assert cli.main(["--null-rate", "0.15", "--alpha", "0.05", str(bad)]) == 2
+    good = tmp_path / "good.jsonl"
+    good.write_text('{"pass": true}\n' * 80, encoding="utf-8")
+    assert cli.main(["--null-rate", "0.15", "--alt-rate", "0.30", str(good)]) == 0
+    short = tmp_path / "short.jsonl"
+    short.write_text('{"failed": false}\n{"failed": true}\n', encoding="utf-8")
+    assert cli.main([str(short)]) == 3

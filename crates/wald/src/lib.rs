@@ -41,6 +41,12 @@ use std::str::FromStr;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+pub mod cli;
+
+#[cfg(doctest)]
+#[doc = include_str!("../../../README.md")]
+mod readme_doctests {}
+
 const BET_CAP_C: f64 = 0.75;
 const MIXTURE_K: usize = 20;
 const SNAP_EPROC: &[u8; 4] = b"VLE2";

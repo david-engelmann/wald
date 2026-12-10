@@ -49,11 +49,43 @@ In the pre-registered [`scalepan` v0.5 audit](https://github.com/david-engelmann
 ## 30-Second Quickstart
 
 ```sh
-pip install wald-ai   # Python 3.9+ (imports as `import wald`)
-cargo add wald      # Rust
+pip install wald-ai   # Python 3.9+ (library `import wald` + `wald` CLI)
+cargo install wald    # Rust CLI (`cargo add wald` for library)
 ```
 
-**Rust:**
+**CLI (JSONL pass/fail history to JSON verdict):**
+
+```sh
+printf '{"pass":false}\n%.0s' {1..20} | wald --null-rate 0.15 --alt-rate 0.30 --alpha 0.05
+```
+
+Output (exits `0` = `healthy`, `2` = `regressed`, `3` = `undecided`, `1` = error):
+
+```json
+{"verdict":"regressed","n":9,"test_used":"eprocess","null_rate":0.15,"alt_rate":0.3,"alpha":0.05,"statistic":26.484,"ci":[0.125,0.995]}
+```
+
+Supported CLI flags: `--test` (`eprocess` default, `eprocess-reject-only`, `sprt`, `group-seq`), `--null-rate`, `--alt-rate`, `--alpha`, `--beta`, `--field`, `--higher-is-failure`, `--higher-is-pass`, and `--max-n`. Accepts `{"pass": bool}`, `{"failed": bool}`, `{"score": float}`, or `{"value": float}` JSONL lines from a file path or stdin.
+
+| Exit Code | Verdict | Meaning |
+| :--- | :--- | :--- |
+| `0` | `healthy` | Reverse e-process / SPRT accepted `p < alt_rate` within `beta` |
+| `2` | `regressed` | Failure rate exceeded `null_rate` (`H0` rejected at level `alpha`) |
+| `3` | `undecided` | Stream ended before either stopping boundary was crossed |
+| `1` | error | Invalid arguments, missing file, or malformed JSONL record |
+
+**Rust (covered by `cargo test --doc` in CI):**
+
+```rust
+use wald::{EProcess, Side, Strategy};
+
+let mut auditor = EProcess::new(0.15, 0.05, Side::Greater, Strategy::Ons, 200).unwrap();
+let status = auditor.update_batch(&[1.0, 0.0, 1.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0]).unwrap();
+assert_eq!(status.n, 9);
+assert!(status.rejected);
+```
+
+Full example (`cargo run -q -p wald --example quickstart`):
 
 ```sh
 git clone https://github.com/david-engelmann/wald
@@ -102,7 +134,7 @@ Or in `Cargo.toml`:
 
 ```toml
 [dependencies]
-wald = "0.4"
+wald = "0.5"
 ```
 
 **Python 3.9+** (`crates/wald-py`):
