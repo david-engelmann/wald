@@ -28,22 +28,23 @@ If you check a fixed-sample test (`z-test` or `p < 0.05`) after every batch of e
 
 ## Did It Actually Work?
 
-**Yes, completely: 64% fewer eval samples than Fixed N=200 while holding false alarms at 4.0% (vs 48.5% for a peeking z-test).**
+**Verdict: Loss vs fixed-`p1` classic Wald SPRT on sample count (`3,013.1` vs `2,827.8` samples/sweep, `+185.3`, `-----`; accuracy tie `87.34%` vs `87.69%`), and Win vs 10-look Bonferroni group sequential (`3,137.8`, `-124.7`, `+++++`) and on `scalepan` Q3 unknown-rate drift delay (`54.9` vs `80.4` / `97.8`).**
 
-![wald sample savings and false alarm rate](https://raw.githubusercontent.com/david-engelmann/wald/main/assets/money-shot.svg)
+![wald vs classic SPRT and 10-look group sequential baselines](https://raw.githubusercontent.com/david-engelmann/wald/main/assets/money-shot.svg)
 
-| Monitor | Samples per Sweep | False Alarms at 5% Target | False Alarms at 1% Target | Detects Real Shifts? |
+In the pre-registered [`scalepan` v0.5 audit](https://github.com/david-engelmann/scalepan/blob/main/docs/results.md) (5 fixed SplitMix64 seeds on the 41-model sweep `H0: p <= 0.15`, `alpha = 0.05`, `N_max = 200` + 1,000 boundary streams at `p = 0.15`):
+
+| Monitor (`p0=0.15`, `alpha=0.05`, 5-seed mean) | Samples / Sweep | Accuracy | Boundary FP (`p=0.15`) | Q3 Shift Delay (`0.05->0.18`) |
 | :--- | :--- | :--- | :--- | :--- |
-| **`wald` (e-process)** | **2,984 (-63.6%)** | **4.0% (PASS)** | **0.5% (PASS)** | **100%** |
-| Fixed `N = 200` | 8,200 | 5.0% | n/a | Yes |
-| Shiryaev-Roberts (`scalepan` Q3) | n/a | 29.5% (6x over) | n/a | 100% |
-| Peeking z-test | 2,008 | **48.5%** (10x over) | **22.5%** (22x over) | 100% |
+| **Classic Wald SPRT (`p1=0.30`, reject-only)** *(strongest fixed-`p1`)* | **2,827.8** | 87.69% | **3.54%** (PASS) | 97.8 samples |
+| **`wald` (`EProcess` ONS, library reject-only)** | 3,013.1 | 87.34% | **2.56%** (PASS) | **54.9 samples** |
+| **10-look Bonferroni Group Sequential** *(look every 20, `z>=2.58`)* | 3,137.8 | 89.03% | **3.04%** (PASS) | 80.4 samples |
+| Fixed `N = 200` (single look at end) | 8,200.0 | **91.59%** | **4.56%** (PASS) | n/a |
+| Naive Peeking Z-Test (uncorrected, `z>=1.645`) | 2,008.4 (seed 0) | n/a | **26.6%-48.5%** (FAIL) | inflates FP |
 
-*Numbers combine [`benchmarks/results/latest.json`](https://github.com/david-engelmann/wald/blob/main/benchmarks/results/latest.json) (sample sweep) and [`scalepan` Q3/R4](https://github.com/david-engelmann/scalepan/blob/main/docs/results.md) (200 clean streams).*
-
-**When it helps vs. when it does not:**
-- **Wins everywhere tested:** Replicated across `alpha` = `0.01`, `0.05`, and `0.10` in `scalepan` R4 with zero false-alarm inflation.
-- **Trade-off to know:** Because `wald` refuses to fake speed with false alarms, it waits longer than a peeking z-test on subtle shifts (57.0 vs 27.4 samples average delay after a shift, and faster on burst slips at 5.1 vs 2.9).
+**Assumptions & honest trade-offs:**
+- **Wald-Wolfowitz optimality (`+185.3` sample cost):** When you know the exact point alternative `p1 = 0.30` in advance, classic simple-vs-simple SPRT uses `6.5%` fewer samples than an adaptive composite `EProcess` (`2,827.8` vs `3,013.1`, `-----` across 5 seeds; two-bound SPRT with futility stops at `1,238.7` at `85.9%` acc).
+- **Where `wald` wins:** Without knowing `p1` ahead of time, `wald` beats the 10-look Bonferroni corrected test (`3,013.1` vs `3,137.8`, `-124.7` samples, `+++++`), preserves anytime peeking at **every single sample** (`2.56%` boundary FP <= `5%`), and detects Q3 `0.05 -> 0.18` shifts nearly twice as fast (`54.9` vs `97.8` SPRT / `80.4` 10-look).
 
 ## 30-Second Quickstart
 
