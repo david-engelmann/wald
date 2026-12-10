@@ -24,7 +24,7 @@
 
 If you check a fixed-sample test (`z-test` or `p < 0.05`) after every batch of eval cases and stop as soon as it triggers, your real false-alarm rate explodes from 5% to **48.5%**! You end up paging engineers or blocking deploys on completely clean models.
 
-`wald` uses sequential betting scores (`EProcess`) and live confidence intervals instead of fixed-horizon p-values. You can peek after **every single sample** and still guarantee false alarms stay below your stated limit (`5%`, `1%`, etc.) while cutting sample count by over half.
+`wald` uses sequential betting scores (`EProcess`) and live confidence intervals instead of fixed-horizon p-values. You can peek after **every single sample** and still guarantee false alarms stay below your stated limit (`5%`, `1%`, etc.) while cutting sample count by over half compared to fixed-horizon `N = 200` sweeps.
 
 ## Did It Actually Work?
 
@@ -62,7 +62,7 @@ printf '{"pass":false}\n%.0s' {1..20} | wald --null-rate 0.15 --alt-rate 0.30 --
 Output (exits `0` = `healthy`, `2` = `regressed`, `3` = `undecided`, `1` = error):
 
 ```json
-{"verdict":"regressed","n":9,"test_used":"eprocess","null_rate":0.15,"alt_rate":0.3,"alpha":0.05,"statistic":26.484,"ci":[0.125,0.995]}
+{"verdict":"regressed","n":5,"test_used":"eprocess","null_rate":0.15,"alt_rate":0.3,"alpha":0.05,"statistic":36.57107989262072,"ci":[0.13,1.0]}
 ```
 
 Supported CLI flags: `--test` (`eprocess` default, `eprocess-reject-only`, `sprt`, `group-seq`), `--null-rate`, `--alt-rate`, `--alpha`, `--beta`, `--field`, `--higher-is-failure`, `--higher-is-pass`, and `--max-n`. Accepts `{"pass": bool}`, `{"failed": bool}`, `{"score": float}`, or `{"value": float}` JSONL lines from a file path or stdin.

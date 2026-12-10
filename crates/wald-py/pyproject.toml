@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "wald-ai"
-version = "0.5.0"
+version = "0.5.1"
 description = "Early stopping for AI evals and drift monitors using anytime-valid sequential e-processes"
 readme = "../../README.md"
 requires-python = ">=3.9"

@@ -5,6 +5,13 @@ All notable changes to `wald` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.1] - 2026-12-10
+
+### Fixed
+- Updated the `wald` CLI example JSON output in `README.md` (`n=5` on 20 consecutive failures) and clarified the fixed-horizon `N = 200` comparison wording.
+- Formatted Python `wald.cli` JSON output compactly (`separators=(",", ":")`) so Python and Rust CLI outputs match character-for-character.
+- Replaced a historical en dash in `crates/wald/tests/phase1_oracles.rs`.
+
 ## [0.5.0] - 2026-12-10
 
 ### Added

@@ -1,4 +1,4 @@
-//! Phase 1 correctness hardening (brief §5, gates G1–G4) for `wald`.
+//! Phase 1 correctness hardening (brief §5, gates G1-G4) for `wald`.
 //!
 //! Oracles: anytime Type-I error control of the e-process across
 //! 2,000 seeds x strategies x sides under the null (Ville's
