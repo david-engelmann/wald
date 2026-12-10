@@ -184,7 +184,7 @@ def main(argv: list[str] | None = None) -> int:
             "statistic": stat,
             "ci": ci,
         }
-        print(json.dumps(payload))
+        print(json.dumps(payload, separators=(",", ":")))
         return {"healthy": 0, "regressed": 2, "undecided": 3}[verdict]
     except Exception as exc:
         print(f"error: {exc}", file=sys.stderr)

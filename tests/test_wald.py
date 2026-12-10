@@ -369,7 +369,7 @@ def test_lazy_pickle_roundtrip_with_pending() -> None:
 
 def test_version_and_repr() -> None:
     import wald
-    assert wald.__version__ == "0.5.0"
+    assert wald.__version__ == "0.5.1"
     assert "EProcess(" in repr(wald.EProcess(0.5))
     assert "LazyEProcess(" in repr(wald.LazyEProcess(0.5))
     assert "TwoSampleEProcess(" in repr(wald.TwoSampleEProcess())
