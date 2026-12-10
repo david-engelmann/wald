@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "wald-ai"
-version = "0.4.4"
+version = "0.5.0"
 description = "Early stopping for AI evals and drift monitors using anytime-valid sequential e-processes"
 readme = "../../README.md"
 requires-python = ">=3.9"
@@ -26,6 +26,9 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Mathematics",
     "Typing :: Typed",
 ]
+
+[project.scripts]
+wald = "wald.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/david-engelmann/wald"
